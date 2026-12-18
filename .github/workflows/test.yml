@@ -153,18 +153,20 @@ jobs:
 
     - name: Install frontend dependencies
       working-directory: web
-      run: npm install --no-audit --fund=false
+      run: npm ci --no-audit --fund=false
 
     - name: Install Playwright Chromium
       working-directory: web
-      run: npx playwright install --with-deps chromium
+      run: ./node_modules/.bin/playwright install --with-deps chromium
 
     - name: Run #187 web session-token regression
       id: regression
-      run: cd web && npx playwright test e2e/gui-smoke.spec.ts --project=chromium-desktop --grep '#187:'
+      working-directory: web
+      run: ./node_modules/.bin/playwright test e2e/gui-smoke.spec.ts --project=chromium-desktop --grep '#187:'
 
     - name: Run #221 against checked-in Web UI assets
-      run: cd web && npx playwright test e2e/gui-smoke.spec.ts --project=chromium-desktop --grep '#221:'
+      working-directory: web
+      run: ./node_modules/.bin/playwright test e2e/gui-smoke.spec.ts --project=chromium-desktop --grep '#221:'
 
     - name: Comment on #187 when its regression fails
       if: >-
