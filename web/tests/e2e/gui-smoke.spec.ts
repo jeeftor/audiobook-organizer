@@ -40,6 +40,21 @@ test('#187: explains how to recover when the browser opens without the web sessi
   ).toBeVisible()
 })
 
+test('#221: initializes the embedded Web UI with session authentication disabled', async ({ page }) => {
+  const noTokenServer = await startTestServer({ noToken: true })
+  try {
+    await page.goto(noTokenServer.origin)
+
+    await expect(page.getByText(/Authentication is disabled/)).toBeVisible()
+    await expect(page.getByText(/This web session link is missing its token/)).toHaveCount(0)
+    await expect(page.getByText(/localhost connected/)).toBeVisible()
+    await expect(page.getByText(/config ready/)).toBeVisible()
+    await expect(page.getByText(/options ready/)).toBeVisible()
+  } finally {
+    await noTokenServer.stop()
+  }
+})
+
 test('renders staged workflows and connects to the local server', async ({ page }) => {
   await loadApp(page)
 

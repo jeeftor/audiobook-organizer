@@ -11,10 +11,14 @@ export type TestServer = {
 }
 
 const repoRoot = new URL('../../..', import.meta.url).pathname
-const serverURLPattern = /http:\/\/127\.0\.0\.1:(\d+)\/\?token=([a-f0-9]+)/
+const serverURLPattern = /^(http:\/\/127\.0\.0\.1:\d+\/(?:\?token=[a-f0-9]+)?)\r?\n/m
 
-export async function startTestServer(): Promise<TestServer> {
-  const child = spawn('go', ['run', '.', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open'], {
+export async function startTestServer({ noToken = false } = {}): Promise<TestServer> {
+  const args = ['run', '.', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open']
+  if (noToken) {
+    args.push('--no-token')
+  }
+  const child = spawn('go', args, {
     cwd: repoRoot,
     env: {
       ...process.env,
@@ -41,13 +45,11 @@ export async function startTestServer(): Promise<TestServer> {
         return
       }
       clearTimeout(timeout)
-      const port = match[1]
-      const token = match[2]
-      const origin = `http://127.0.0.1:${port}`
+      const url = new URL(match[1])
       resolve({
-        origin,
-        token,
-        url: `${origin}/?token=${token}`,
+        origin: url.origin,
+        token: url.searchParams.get('token') ?? '',
+        url: url.href,
         stop: () => stopServer(child),
       })
     })

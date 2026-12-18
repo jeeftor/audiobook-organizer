@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.14.1] — 2026-12-18
+
+### Fixed
+
+- **Docker Web UI startup (#221)**: The Web UI now loads its configuration and options when launched with `--no-token`.
+
 ## [v0.14.0] — 2026-11-01
 
 ### Added
