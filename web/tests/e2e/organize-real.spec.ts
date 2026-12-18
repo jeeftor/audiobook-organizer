@@ -16,6 +16,36 @@ test.afterAll(async () => {
   await server?.stop()
 })
 
+test('uses the browser metadata selection after starting in YAML flat mode', async ({ page }) => {
+  const fixture = await createOrganizeFixture()
+  const configPath = join(fixture.sourceDir, '..', 'settings.yaml')
+  let configuredServer: TestServer | undefined
+  try {
+    await writeFile(configPath, [
+      `input: ${JSON.stringify(fixture.sourceDir)}`,
+      `output: ${JSON.stringify(fixture.outputDir)}`,
+      'flat: true',
+    ].join('\n'))
+    configuredServer = await startTestServer({ configPath })
+    await page.goto(configuredServer.url)
+    await expect(page.getByRole('radio', { name: 'Embedded metadata by file' })).toHaveAttribute('aria-checked', 'true')
+
+    const preview = page.waitForResponse((response) => {
+      return response.url().endsWith('/api/organize/preview') &&
+        response.request().postDataJSON()?.config?.metadata_source === 'json'
+    })
+    await page.getByRole('radio', { name: 'metadata.json', exact: true }).click()
+    const response = await preview
+    expect(response.request().postDataJSON().config.flat).toBe(false)
+    expect(response.ok()).toBe(true)
+    await expect(page.getByText(fixture.expectedDir)).toBeVisible()
+    await expect.poll(() => pathExists(fixture.expectedFile)).toBe(false)
+  } finally {
+    await configuredServer?.stop()
+    await fixture.cleanup()
+  }
+})
+
 test('runs organize preview and execution against real filesystem fixtures', async ({ page }) => {
   test.setTimeout(60_000)
 

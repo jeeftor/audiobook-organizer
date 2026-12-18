@@ -2320,7 +2320,7 @@ function buildOrganizerConfig(dryRun: boolean, selectedSourcePaths?: string[]): 
     dry_run: dryRun,
     remove_empty: removeEmpty.value,
     use_embedded_metadata: shouldUseEmbeddedMetadata(),
-    flat: shouldUseFlatMode(),
+    flat: scanMode.value === 'embedded-file',
     skip_errors: defaults?.skip_errors ?? false,
     layout: selectedLayout,
     layout_template: customLayoutSelected ? layoutTemplate.value.trim() : '',
@@ -2413,13 +2413,6 @@ function assertABSSetupReady() {
 
 function shouldUseEmbeddedMetadata() {
   return scanMode.value === 'embedded-directory' || scanMode.value === 'embedded-file'
-}
-
-function shouldUseFlatMode() {
-  if (scanMode.value === 'embedded-file') {
-    return true
-  }
-  return organizerDefaults.value?.flat ?? false
 }
 
 function resetOrganizeResults() {

@@ -11,7 +11,7 @@ Use this README as the quick project overview. The generated documentation site 
 
 [Getting Started](https://jeeftor.github.io/audiobook-organizer/getting-started.html) |
 [Installation](https://jeeftor.github.io/audiobook-organizer/installation.html) |
-[Choose An Interface](https://jeeftor.github.io/audiobook-organizer/interfaces.html) |
+[Choose An Interface](https://jeeftor.github.io/audiobook-organizer/interfaces/) |
 [Audiobookshelf](https://jeeftor.github.io/audiobook-organizer/audiobookshelf.html)
 
 ![Audiobook Organizer web UI preview](https://jeeftor.github.io/audiobook-organizer/assets/generated/web-ui/web-ui-metadata-json-preview.png)
@@ -114,6 +114,8 @@ Open the tokenized URL printed in the container logs at
 to container port `8080`, not the host-side published port.
 
 If startup warns that the UI is bound to loopback inside a container, Docker port publishing cannot reach it; restart with `--host=0.0.0.0`. A network-reachable UI also warns you to keep the session-token URL private and use a trusted HTTPS/authenticated proxy.
+
+To prefill Web UI organization settings, mount a YAML file and pass `web --config=/config.yaml`. See [Web UI configuration](docs/GUI.md#load-organization-defaults-from-yaml) for an example.
 
 Release archives and Linux packages are available from [GitHub Releases](https://github.com/jeeftor/audiobook-organizer/releases). See the [installation guide](docs/INSTALLATION.md) for package details and platform notes.
 
