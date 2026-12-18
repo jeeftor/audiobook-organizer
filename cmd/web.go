@@ -66,6 +66,15 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	}
 
 	webConfig := app.DefaultWebConfig(host, port, openBrowser, inputDir, outputDir)
+	webConfig.Organizer.Layout = firstNonEmpty(
+		viper.GetString("layout"),
+		webConfig.Organizer.Layout,
+	)
+	webConfig.Organizer.LayoutTemplate = viper.GetString("layout-template")
+	webConfig.Organizer.Flat = viper.GetBool("flat")
+	webConfig.Organizer.UseEmbeddedMetadata = webConfig.Organizer.Flat ||
+		viper.GetBool(useEmbeddedMetaKey)
+	webConfig.Organizer.RemoveEmpty = viper.GetBool(removeEmptyKey)
 	service := app.NewService(webConfig)
 	webServer, err := server.New(server.Config{Token: token}, service)
 	if err != nil {

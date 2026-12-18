@@ -55,6 +55,41 @@ test('#221: initializes the embedded Web UI with session authentication disabled
   }
 })
 
+test('#220: restores organizer defaults from YAML across server starts', async ({ page }) => {
+  const fixture = await mkdtemp(join(tmpdir(), 'abo-web-config-'))
+  try {
+    const source = join(fixture, 'source')
+    const output = join(fixture, 'output')
+    const configPath = join(fixture, 'settings.yaml')
+    await mkdir(source)
+    await mkdir(output)
+    await writeFile(configPath, [
+      `input: ${JSON.stringify(source)}`,
+      `output: ${JSON.stringify(output)}`,
+      'layout: author-title',
+      'use-embedded-metadata: true',
+      'remove-empty: true',
+    ].join('\n'))
+
+    for (let start = 0; start < 2; start++) {
+      const configuredServer = await startTestServer({ configPath })
+      try {
+        await page.goto(configuredServer.url)
+        await expect(page.getByText(/config ready/)).toBeVisible()
+        await expect(page.getByRole('textbox', { name: 'Source folder' })).toHaveValue(source)
+        await expect(page.getByRole('textbox', { name: 'Output folder' })).toHaveValue(output)
+        await expect(page.getByRole('combobox', { name: 'Layout', exact: true })).toHaveValue('author-title')
+        await expect(page.getByRole('radio', { name: 'Embedded metadata by directory' })).toHaveAttribute('aria-checked', 'true')
+        await expect(page.getByRole('checkbox', { name: 'Remove empty source folders after run' })).toBeChecked()
+      } finally {
+        await configuredServer.stop()
+      }
+    }
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
 test('renders staged workflows and connects to the local server', async ({ page }) => {
   await loadApp(page)
 

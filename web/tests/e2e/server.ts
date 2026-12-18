@@ -13,10 +13,16 @@ export type TestServer = {
 const repoRoot = new URL('../../..', import.meta.url).pathname
 const serverURLPattern = /^(http:\/\/127\.0\.0\.1:\d+\/(?:\?token=[a-f0-9]+)?)\r?\n/m
 
-export async function startTestServer({ noToken = false } = {}): Promise<TestServer> {
+export async function startTestServer({
+  noToken = false,
+  configPath,
+}: { noToken?: boolean; configPath?: string } = {}): Promise<TestServer> {
   const args = ['run', '.', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open']
   if (noToken) {
     args.push('--no-token')
+  }
+  if (configPath) {
+    args.push('--config', configPath)
   }
   const child = spawn('go', args, {
     cwd: repoRoot,
