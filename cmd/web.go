@@ -51,9 +51,6 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		openBrowser = false
 	}
 
-	inputDir := firstNonEmpty(viper.GetString("input"), viper.GetString("dir"))
-	outputDir := firstNonEmpty(viper.GetString("output"), viper.GetString("out"))
-
 	noToken, _ := cmd.Flags().GetBool("no-token")
 
 	var token string
@@ -65,17 +62,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	webConfig := app.DefaultWebConfig(host, port, openBrowser, inputDir, outputDir)
-	webConfig.Organizer.Layout = firstNonEmpty(
-		viper.GetString("layout"),
-		webConfig.Organizer.Layout,
-	)
-	webConfig.Organizer.LayoutTemplate = viper.GetString("layout-template")
-	webConfig.Organizer.Flat = viper.GetBool("flat")
-	webConfig.Organizer.UseEmbeddedMetadata = webConfig.Organizer.Flat ||
-		viper.GetBool(useEmbeddedMetaKey)
-	webConfig.Organizer.RemoveEmpty = viper.GetBool(removeEmptyKey)
-	service := app.NewService(webConfig)
+	service := app.NewService(initialWebConfig(viper.GetViper(), host, port, openBrowser))
 	webServer, err := server.New(server.Config{Token: token}, service)
 	if err != nil {
 		return err
@@ -104,6 +91,24 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	}
 
 	return webServer.Serve(context.Background(), listener)
+}
+
+func initialWebConfig(
+	settings *viper.Viper,
+	host string,
+	port int,
+	openBrowser bool,
+) app.WebConfig {
+	inputDir := firstNonEmpty(settings.GetString("input"), settings.GetString("dir"))
+	outputDir := firstNonEmpty(settings.GetString("output"), settings.GetString("out"))
+	config := app.DefaultWebConfig(host, port, openBrowser, inputDir, outputDir)
+	config.Organizer.Layout = firstNonEmpty(settings.GetString("layout"), config.Organizer.Layout)
+	config.Organizer.LayoutTemplate = settings.GetString("layout-template")
+	config.Organizer.Flat = settings.GetBool("flat")
+	config.Organizer.UseEmbeddedMetadata = config.Organizer.Flat ||
+		settings.GetBool(useEmbeddedMetaKey)
+	config.Organizer.RemoveEmpty = settings.GetBool(removeEmptyKey)
+	return config
 }
 
 func webBindWarning(host string, inContainer bool) string {

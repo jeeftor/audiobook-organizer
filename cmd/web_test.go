@@ -3,6 +3,8 @@ package cmd
 import (
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
 )
 
 func TestWebNoTokenFlagOmitsTokenFromURL(t *testing.T) {
@@ -49,5 +51,33 @@ func TestWebBindWarning(t *testing.T) {
 		} else if tt.want == "" && got != "" {
 			t.Errorf("webBindWarning(%q, %t) = %q, want empty", tt.host, tt.inContainer, got)
 		}
+	}
+}
+
+func TestInitialWebConfigUsesOrganizerSettings(t *testing.T) {
+	settings := viper.New()
+	settings.SetConfigType("yaml")
+	if err := settings.ReadConfig(strings.NewReader(`
+dir: /books
+out: /output
+layout: author-title
+layout-template: "{author}/{title}"
+flat: true
+remove-empty: true
+`)); err != nil {
+		t.Fatal(err)
+	}
+
+	config := initialWebConfig(settings, "127.0.0.1", 0, false)
+	if config.Initial.InputDir != "/books" || config.Initial.OutputDir != "/output" {
+		t.Fatalf("unexpected paths: %+v", config.Initial)
+	}
+	organizer := config.Organizer
+	if organizer.Layout != "author-title" || organizer.LayoutTemplate != "{author}/{title}" {
+		t.Errorf("unexpected layout: %q, template: %q", organizer.Layout, organizer.LayoutTemplate)
+	}
+	if !organizer.Flat || !organizer.UseEmbeddedMetadata || !organizer.RemoveEmpty ||
+		!organizer.DryRun {
+		t.Errorf("unexpected organizer settings: %+v", organizer)
 	}
 }
