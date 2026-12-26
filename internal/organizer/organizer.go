@@ -40,6 +40,9 @@ type OrganizerConfig struct {
 	AuthorFormat        string
 	FieldMapping        FieldMapping // Configuration for mapping metadata fields
 	AllowedSourcePaths  []string     // When non-empty, only process book dirs whose path is in this list
+
+	// SkipUnreadableMetadata lets flat scans warn and continue after metadata errors.
+	SkipUnreadableMetadata bool
 }
 
 // Validate checks if the configuration is valid and returns helpful error messages
@@ -352,6 +355,7 @@ func (lc *LayoutCalculator) calculateSeriesPathWithNumber(
 type Organizer struct {
 	config           OrganizerConfig
 	summary          Summary
+	inPlaceTargets   map[string]string // Lowercase destinations, with empty values for grouping directories.
 	logEntries       []LogEntry
 	fileOps          *FileOps
 	layoutCalculator *LayoutCalculator
@@ -512,12 +516,57 @@ func (o *Organizer) Execute() error {
 
 	startTime := time.Now()
 	color.Blue("📚 Scanning for audiobooks...")
-	err = filepath.Walk(o.config.BaseDir, o.processDirectory)
+	if o.config.BaseDir == o.config.OutputDir {
+		err = o.walkInPlace()
+	} else {
+		err = filepath.Walk(o.config.BaseDir, o.processDirectory)
+	}
 	if err != nil {
 		return fmt.Errorf("error walking directory: %v", err)
 	}
 
 	return o.Finish(startTime)
+}
+
+// walkInPlace snapshots inputs before moving any files, preserving book-directory pruning.
+func (o *Organizer) walkInPlace() error {
+	type entry struct {
+		path string
+		info os.FileInfo
+	}
+	var inputs []entry
+	err := filepath.Walk(o.config.BaseDir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return o.handleDirectoryError(err, path)
+		}
+		if info.Mode()&os.ModeSymlink == 0 && info.IsDir() != o.config.Flat {
+			inputs = append(inputs, entry{path, info})
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	o.inPlaceTargets = make(map[string]string)
+	defer func() { o.inPlaceTargets = nil }()
+	var skippedDir string
+	for _, input := range inputs {
+		if skippedDir != "" && isSubPathOf(skippedDir, input.path) {
+			continue
+		}
+		if target := o.inPlaceTargets[strings.ToLower(input.path)]; !o.config.Flat && target != "" {
+			if info, err := os.Stat(target); err == nil && os.SameFile(info, input.info) {
+				continue
+			}
+		}
+		if err := o.processDirectory(input.path, input.info, nil); err == filepath.SkipDir {
+			skippedDir = input.path
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // isEmptyDir checks if a directory is empty

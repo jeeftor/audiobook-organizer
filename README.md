@@ -182,6 +182,8 @@ Preview an organization run:
 audiobook-organizer --dir=/books/source --out=/books/organized --dry-run
 ```
 
+To preview reorganizing an existing library in place, set both directories to `/books`.
+
 Rename files with a template:
 
 ```bash

@@ -16,6 +16,59 @@ test.afterAll(async () => {
   await server?.stop()
 })
 
+test('#211: previews and runs an in-place reorganization', async ({ page }) => {
+  const fixture = await createOrganizeFixture()
+  const target = join(fixture.sourceDir, 'Fixture Author', 'Fixture Series', 'Fixture Book', 'audio.mp3')
+  try {
+    await loadApp(page)
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(fixture.sourceDir)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(fixture.sourceDir)
+    await expectSummaryValue(page, 'Planned moves', '1')
+    expect(await pathExists(target)).toBe(false)
+
+    await page.getByRole('button', { name: 'Review & Run', exact: true }).click()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Run 1 Selected Move' }).click()
+    await expect(page.getByRole('heading', { name: 'Organize Run Complete' })).toBeVisible()
+    expect(await pathExists(target)).toBe(true)
+    expect(await pathExists(join(fixture.sourceDir, 'fixture-book', 'audio.mp3'))).toBe(false)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test('#215: previews valid files alongside an unreadable audio file', async ({ page }) => {
+  const fixture = await createEmbeddedEPUBFixture()
+  const empty = join(fixture.sourceDir, 'empty.m4a')
+  try {
+    await writeFile(empty, '')
+    await loadApp(page)
+    await page.getByRole('radio', { name: 'Embedded metadata by file' }).click()
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(fixture.sourceDir)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(fixture.outputDir)
+    await expectSummaryValue(page, 'Planned moves', '1')
+    await expect(page.locator('.warning-list').getByText('empty.m4a')).toBeVisible()
+    expect(await pathExists(empty)).toBe(true)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test('#211: falls back to embedded metadata for a loose-file library in place', async ({ page }) => {
+  const fixture = await createEmbeddedEPUBFixture()
+  const library = join(fixture.sourceDir, 'embedded-book')
+  try {
+    await loadApp(page)
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(library)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(library)
+    await expect(page.getByRole('radio', { name: 'Embedded metadata by file' })).toHaveAttribute('aria-checked', 'true')
+    await expectSummaryValue(page, 'Planned moves', '1')
+    expect(await pathExists(fixture.sourceFile)).toBe(true)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
 test('uses the browser metadata selection after starting in YAML flat mode', async ({ page }) => {
   const fixture = await createOrganizeFixture()
   const configPath = join(fixture.sourceDir, '..', 'settings.yaml')

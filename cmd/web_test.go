@@ -62,6 +62,7 @@ dir: /books
 out: /output
 layout: author-title
 layout-template: "{author}/{title}"
+template: "{series_number:02 - }{title}"
 flat: true
 remove-empty: true
 `)); err != nil {
@@ -79,5 +80,8 @@ remove-empty: true
 	if !organizer.Flat || !organizer.UseEmbeddedMetadata || !organizer.RemoveEmpty ||
 		!organizer.DryRun {
 		t.Errorf("unexpected organizer settings: %+v", organizer)
+	}
+	if got := config.Rename.Template; got != "{series_number:02 - }{title}" {
+		t.Errorf("rename template = %q", got)
 	}
 }

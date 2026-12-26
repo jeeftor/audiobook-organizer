@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,7 +46,7 @@ func (o *Organizer) handleFlatMode(path string, info os.FileInfo, err error) err
 	}
 
 	// Skip output directory to avoid processing files we just organized
-	if o.config.OutputDir != "" &&
+	if o.config.OutputDir != "" && o.inPlaceTargets == nil &&
 		(path == o.config.OutputDir || isSubPathOf(o.config.OutputDir, path)) {
 		return nil
 	}
@@ -62,6 +63,11 @@ func (o *Organizer) handleFlatMode(path string, info os.FileInfo, err error) err
 	}
 
 	if err := o.processFlatDirectory(path, info); err != nil {
+		var metadataErr embeddedMetadataError
+		if o.config.SkipUnreadableMetadata && errors.As(err, &metadataErr) {
+			o.handleMissingMetadata(path)
+			return nil
+		}
 		if o.config.SkipErrors {
 			PrintYellow("⏩ Skipping %s: %v", filepath.Base(path), err)
 			return nil
@@ -106,7 +112,7 @@ func (o *Organizer) handleHierarchicalMode(path string, info os.FileInfo) error 
 // shouldSkipOutputDirectory checks if the current path is the output directory
 // and should be skipped during processing to avoid recursive organization.
 func (o *Organizer) shouldSkipOutputDirectory(path string) bool {
-	return o.config.OutputDir != "" && path == o.config.OutputDir
+	return o.inPlaceTargets == nil && o.config.OutputDir != "" && path == o.config.OutputDir
 }
 
 // handleMissingMetadata logs directories that don't contain any usable metadata.
@@ -429,6 +435,11 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 	if err := o.validateDestination(targetPath); err != nil {
 		return err
 	}
+	if o.inPlaceTargets != nil {
+		if err := o.checkInPlaceBookDestination(sourcePath, targetPath); err != nil {
+			return err
+		}
+	}
 	previousMoves, previousEntries := len(o.summary.Moves), len(o.logEntries)
 	fileNames, err := o.moveFiles(sourcePath, targetPath, metadata)
 	if !o.config.DryRun && len(fileNames) > 0 {
@@ -438,29 +449,76 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 		}
 		err = errors.Join(err, logErr)
 	}
+	if o.inPlaceTargets != nil && len(o.summary.Moves) > previousMoves {
+		o.inPlaceTargets[strings.ToLower(targetPath)] = targetPath
+		for parent := filepath.Dir(targetPath); isSubPathOf(o.config.BaseDir, parent); parent = filepath.Dir(parent) {
+			o.inPlaceTargets[strings.ToLower(parent)] = ""
+		}
+	}
 	return err
+}
+
+// checkInPlaceBookDestination keeps book directories separate in subsequent scans.
+func (o *Organizer) checkInPlaceBookDestination(source, target string) error {
+	if _, reserved := o.inPlaceTargets[strings.ToLower(target)]; reserved {
+		return fmt.Errorf("overlapping in-place destination: %s", target)
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("in-place destination is not empty: %s", target)
+	}
+
+	for parent := filepath.Dir(target); isSubPathOf(o.config.BaseDir, parent); parent = filepath.Dir(parent) {
+		if o.inPlaceTargets[strings.ToLower(parent)] != "" {
+			return fmt.Errorf("in-place destination is inside another planned book: %s", target)
+		}
+		if parent == source {
+			continue
+		}
+		entries, err := os.ReadDir(parent)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			if entry.Name() == MetadataFileName ||
+				(o.config.UseEmbeddedMetadata && IsSupportedFile(strings.ToLower(filepath.Ext(entry.Name())))) {
+				return fmt.Errorf("in-place destination is inside an existing book: %s", parent)
+			}
+		}
+	}
+	return nil
 }
 
 // OrganizeSingleFile organizes an individual file based on its embedded metadata.
 // This is primarily used in flat mode where files are processed individually.
 func (o *Organizer) OrganizeSingleFile(filePath string, provider MetadataProvider) error {
+	readEmbedded := provider == nil
 	if provider == nil {
 		var err error
 		provider, err = o.getMetadataProvider(filePath)
 		if err != nil {
-			return fmt.Errorf("error getting metadata provider: %w", err)
+			return embeddedMetadataError{fmt.Errorf("error getting metadata provider: %w", err)}
 		}
 	}
 
 	metadata, err := o.prepareMetadata(provider)
 	if err != nil {
-		return err
+		return embeddedMetadataError{err}
 	}
 
 	o.logMetadataIfVerbose(metadata, provider)
 
 	if err := metadata.Validate(); err != nil {
-		return err
+		return embeddedMetadataError{err}
+	}
+	if readEmbedded {
+		o.summary.MetadataFound = append(o.summary.MetadataFound, filePath)
 	}
 
 	targetPath, err := o.calculateSingleFileTargetPathE(filePath, metadata)
@@ -478,6 +536,10 @@ func (o *Organizer) OrganizeSingleFile(filePath string, provider MetadataProvide
 
 	return o.executeSingleFileMove(filePath, targetPath, metadata)
 }
+
+type embeddedMetadataError struct{ error }
+
+func (e embeddedMetadataError) Unwrap() error { return e.error }
 
 // StaticMetadataProvider returns caller-supplied metadata for a known source path.
 type StaticMetadataProvider struct {
@@ -567,6 +629,9 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 	if err := requireUnoccupied(targetPath); err != nil {
 		return err
 	}
+	if o.inPlaceTargets[strings.ToLower(targetPath)] != "" {
+		return fmt.Errorf("duplicate in-place destination: %s", targetPath)
+	}
 
 	if err := o.fileOps.CreateDirIfNotExists(targetDir); err != nil {
 		return fmt.Errorf("error creating target directory: %w", err)
@@ -605,6 +670,9 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 
 // addSingleFileMoveToSummary adds a single file move operation to the summary.
 func (o *Organizer) addSingleFileMoveToSummary(filePath, targetPath string) {
+	if o.inPlaceTargets != nil {
+		o.inPlaceTargets[strings.ToLower(targetPath)] = targetPath
+	}
 	o.summary.Moves = append(o.summary.Moves, MoveSummary{
 		From: filePath,
 		To:   targetPath,
@@ -783,12 +851,8 @@ func (o *Organizer) getMetadataProvider(filePath string) (MetadataProvider, erro
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch ext {
 	case ".epub":
-		// Track metadata file in summary
-		o.summary.MetadataFound = append(o.summary.MetadataFound, filePath)
 		return NewEPUBMetadataProvider(filePath), nil
 	case ".mp3", ".m4b", ".m4a":
-		// Track metadata file in summary
-		o.summary.MetadataFound = append(o.summary.MetadataFound, filePath)
 		return NewAudioMetadataProvider(filePath), nil
 	default:
 		return nil, fmt.Errorf("unsupported file type: %s", ext)
@@ -995,6 +1059,11 @@ func (o *Organizer) moveFiles(
 	entries, err := os.ReadDir(sourcePath)
 	if err != nil {
 		return nil, fmt.Errorf("error reading source directory: %w", err)
+	}
+	if o.inPlaceTargets != nil && sourcePath == o.config.BaseDir {
+		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return entry.Name() == LogFileName || entry.Name() == ".abook-rename.log"
+		})
 	}
 
 	// Validate the whole book before moving metadata or any audio.

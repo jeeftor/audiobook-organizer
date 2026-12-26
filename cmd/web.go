@@ -108,6 +108,11 @@ func initialWebConfig(
 	config.Organizer.UseEmbeddedMetadata = config.Organizer.Flat ||
 		settings.GetBool(useEmbeddedMetaKey)
 	config.Organizer.RemoveEmpty = settings.GetBool(removeEmptyKey)
+	config.Rename.Template = firstNonEmpty(
+		settings.GetString("template"),
+		settings.GetString("rename-template"),
+		config.Rename.Template,
+	)
 	return config
 }
 

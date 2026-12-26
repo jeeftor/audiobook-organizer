@@ -54,6 +54,9 @@ func (o *Organizer) validateDestination(target string) error {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("destination %s is outside output directory %s", target, root)
 	}
+	if o.inPlaceTargets != nil && resolved != filepath.Clean(target) {
+		return fmt.Errorf("in-place destination resolves through a symlink: %s", target)
+	}
 	return nil
 }
 
