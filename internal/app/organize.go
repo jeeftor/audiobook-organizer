@@ -70,6 +70,7 @@ func (s *Service) RunOrganize(
 func (s *Service) executeOrganize(req OrganizeRequest, dryRun bool) (*organizer.Organizer, error) {
 	config := req.Config.ToOrganizerConfig()
 	config.DryRun = dryRun
+	config.SkipUnreadableMetadata = config.Flat && req.Config.MetadataSource != metadataSourceABS
 	org, err := organizer.NewOrganizer(&config)
 	if err != nil {
 		return nil, err

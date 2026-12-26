@@ -63,6 +63,74 @@ func TestSafetyOrganizeRejectsOccupiedDestination(t *testing.T) {
 	}
 }
 
+func TestOrganizeInPlacePreviewRunAndUndo(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "00 Old Author", "Old Book")
+	target := filepath.Join(root, "Author", "Book")
+	safetyWrite(t, filepath.Join(source, "metadata.json"), `{"title":"Book","authors":["Author"]}`)
+	safetyWrite(t, filepath.Join(source, "audio.mp3"), "original audio")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(dryRun, undo bool) *Organizer {
+		t.Helper()
+		org, err := NewOrganizer(&OrganizerConfig{
+			BaseDir: root, OutputDir: root, Layout: "author-title", DryRun: dryRun, Undo: undo,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := org.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return org
+	}
+	for _, dryRun := range []bool{true, false} {
+		org := run(dryRun, false)
+		moves := org.GetSummary().Moves
+		if len(moves) != 1 || moves[0] != (MoveSummary{From: source, To: target}) {
+			t.Fatalf("dryRun=%t: unexpected moves: %+v", dryRun, moves)
+		}
+		if dryRun {
+			if _, err := os.Stat(filepath.Join(target, "audio.mp3")); !os.IsNotExist(err) {
+				t.Fatal("preview changed the destination", err)
+			}
+		}
+	}
+	if got := safetyRead(t, filepath.Join(target, "audio.mp3")); got != "original audio" {
+		t.Fatal(got)
+	}
+	if len(run(true, false).GetSummary().Moves) != 0 {
+		t.Fatal("organized file was selected again")
+	}
+	run(false, true)
+	if got := safetyRead(t, filepath.Join(source, "audio.mp3")); got != "original audio" {
+		t.Fatal(got)
+	}
+
+	occupied := filepath.Join(target, "other-audio.mp3")
+	safetyWrite(t, occupied, "unrelated audiobook")
+	org, err := NewOrganizer(
+		&OrganizerConfig{BaseDir: root, OutputDir: root, Layout: "author-title"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := org.Execute(); err == nil ||
+		!strings.Contains(err.Error(), "in-place destination contains files") {
+		t.Fatalf("expected an occupied-destination error, got %v", err)
+	}
+	if got := safetyRead(t, occupied); got != "unrelated audiobook" {
+		t.Fatal(got)
+	}
+	if got := safetyRead(t, filepath.Join(source, "audio.mp3")); got != "original audio" {
+		t.Fatal(got)
+	}
+}
+
 func TestSafetyUndoDryRunPreservesFilesAndLog(t *testing.T) {
 	org, source, output := safetyOrganizer(t, false)
 	if err := org.Execute(); err != nil {

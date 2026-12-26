@@ -67,6 +67,7 @@ test('#220: restores organizer defaults from YAML across server starts', async (
       `input: ${JSON.stringify(source)}`,
       `output: ${JSON.stringify(output)}`,
       'layout: author-title',
+      'template: "{series_number:02 - }{title}"',
       'use-embedded-metadata: true',
       'remove-empty: true',
     ].join('\n'))
@@ -81,6 +82,8 @@ test('#220: restores organizer defaults from YAML across server starts', async (
         await expect(page.getByRole('combobox', { name: 'Layout', exact: true })).toHaveValue('author-title')
         await expect(page.getByRole('radio', { name: 'Embedded metadata by directory' })).toHaveAttribute('aria-checked', 'true')
         await expect(page.getByRole('checkbox', { name: 'Remove empty source folders after run' })).toBeChecked()
+        await page.getByRole('button', { name: /Rename/ }).first().click()
+        await expect(page.getByLabel('Filename template', { exact: true })).toHaveValue('{series_number:02 - }{title}')
       } finally {
         await configuredServer.stop()
       }

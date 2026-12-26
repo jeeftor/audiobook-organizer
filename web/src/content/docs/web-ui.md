@@ -47,7 +47,11 @@ docker run --rm -p 8080:8080 \
   web --host=0.0.0.0 --port=8080 --no-open --config=/config.yaml
 ```
 
-Use `layout-template` for a custom layout, or `flat: true` to read embedded metadata by file. You can edit the loaded defaults in the browser for the current session. To change what loads on the next start, edit the YAML file.
+Use `layout-template` for a custom organization layout, `template` for the Rename filename template, or `flat: true` to read embedded metadata by file. You can edit the loaded defaults in the browser for the current session. To change what loads on the next start, edit the YAML file.
+
+## Organize an existing library
+
+Set the source and output to the same library directory to organize it in place. Review the planned moves before running. An in-place move reports a conflict if a different book already occupies its destination. In **Embedded metadata by file** mode, files with unreadable or invalid metadata appear in the preview warnings while valid files can still be selected.
 
 ## Interface
 

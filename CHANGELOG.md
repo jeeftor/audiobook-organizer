@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **In-place organization (#211)**: Using the same source and output directory now previews and organizes the books in that library.
+- **Web UI YAML defaults (#220)**: The Rename screen now loads the filename template from your YAML configuration.
+- **Web UI embedded metadata (#215)**: File-by-file previews warn about unreadable files and keep valid books available to organize.
+
 ## [v0.14.2] — 2026-12-18
 
 ### Fixed
