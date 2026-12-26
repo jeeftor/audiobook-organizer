@@ -355,7 +355,7 @@ func (lc *LayoutCalculator) calculateSeriesPathWithNumber(
 type Organizer struct {
 	config           OrganizerConfig
 	summary          Summary
-	inPlaceTargets   map[string]bool
+	inPlaceTargets   map[string]string // Lowercase destinations, with empty values for grouping directories.
 	logEntries       []LogEntry
 	fileOps          *FileOps
 	layoutCalculator *LayoutCalculator
@@ -539,8 +539,7 @@ func (o *Organizer) walkInPlace() error {
 		if err != nil {
 			return o.handleDirectoryError(err, path)
 		}
-		if path != o.config.BaseDir && info.Mode()&os.ModeSymlink == 0 &&
-			info.IsDir() != o.config.Flat {
+		if info.Mode()&os.ModeSymlink == 0 && info.IsDir() != o.config.Flat {
 			inputs = append(inputs, entry{path, info})
 		}
 		return nil
@@ -549,15 +548,17 @@ func (o *Organizer) walkInPlace() error {
 		return err
 	}
 
-	o.inPlaceTargets = make(map[string]bool)
+	o.inPlaceTargets = make(map[string]string)
 	defer func() { o.inPlaceTargets = nil }()
 	var skippedDir string
 	for _, input := range inputs {
 		if skippedDir != "" && isSubPathOf(skippedDir, input.path) {
 			continue
 		}
-		if o.inPlaceTargets[input.path] {
-			continue
+		if target := o.inPlaceTargets[strings.ToLower(input.path)]; !o.config.Flat && target != "" {
+			if info, err := os.Stat(target); err == nil && os.SameFile(info, input.info) {
+				continue
+			}
 		}
 		if err := o.processDirectory(input.path, input.info, nil); err == filepath.SkipDir {
 			skippedDir = input.path

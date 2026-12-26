@@ -54,6 +54,21 @@ test('#215: previews valid files alongside an unreadable audio file', async ({ p
   }
 })
 
+test('#211: falls back to embedded metadata for a loose-file library in place', async ({ page }) => {
+  const fixture = await createEmbeddedEPUBFixture()
+  const library = join(fixture.sourceDir, 'embedded-book')
+  try {
+    await loadApp(page)
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(library)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(library)
+    await expect(page.getByRole('radio', { name: 'Embedded metadata by file' })).toHaveAttribute('aria-checked', 'true')
+    await expectSummaryValue(page, 'Planned moves', '1')
+    expect(await pathExists(fixture.sourceFile)).toBe(true)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
 test('uses the browser metadata selection after starting in YAML flat mode', async ({ page }) => {
   const fixture = await createOrganizeFixture()
   const configPath = join(fixture.sourceDir, '..', 'settings.yaml')

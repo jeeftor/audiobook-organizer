@@ -48,7 +48,7 @@ Use `layout-template` for a custom organization layout, `template` for the Renam
 
 ## Organize an existing library
 
-Set the source and output to the same library directory to organize it in place. Review the planned moves before running. An in-place move reports a conflict if a different book already occupies its destination. In **Embedded metadata by file** mode, files with unreadable or invalid metadata appear in the preview warnings while valid files can still be selected.
+Set the source and output to the same library directory to organize it in place. Review the planned moves before running. In-place previews report destination conflicts, including overlapping book folders and destinations that differ only by letter case. In **Embedded metadata by file** mode, files with unreadable or invalid metadata appear in the preview warnings while valid files can still be selected.
 
 ## Interface
 

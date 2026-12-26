@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -111,7 +112,7 @@ func (o *Organizer) handleHierarchicalMode(path string, info os.FileInfo) error 
 // shouldSkipOutputDirectory checks if the current path is the output directory
 // and should be skipped during processing to avoid recursive organization.
 func (o *Organizer) shouldSkipOutputDirectory(path string) bool {
-	return o.config.OutputDir != "" && path == o.config.OutputDir
+	return o.inPlaceTargets == nil && o.config.OutputDir != "" && path == o.config.OutputDir
 }
 
 // handleMissingMetadata logs directories that don't contain any usable metadata.
@@ -435,18 +436,8 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 		return err
 	}
 	if o.inPlaceTargets != nil {
-		if o.inPlaceTargets[targetPath] {
-			return fmt.Errorf("duplicate in-place destination: %s", targetPath)
-		}
-		// A populated destination may be another book in the input snapshot.
-		entries, err := os.ReadDir(targetPath)
-		if err != nil && !os.IsNotExist(err) {
+		if err := o.checkInPlaceBookDestination(sourcePath, targetPath); err != nil {
 			return err
-		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				return fmt.Errorf("in-place destination contains files: %s", targetPath)
-			}
 		}
 	}
 	previousMoves, previousEntries := len(o.summary.Moves), len(o.logEntries)
@@ -459,9 +450,49 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 		err = errors.Join(err, logErr)
 	}
 	if o.inPlaceTargets != nil && len(o.summary.Moves) > previousMoves {
-		o.inPlaceTargets[targetPath] = true
+		o.inPlaceTargets[strings.ToLower(targetPath)] = targetPath
+		for parent := filepath.Dir(targetPath); isSubPathOf(o.config.BaseDir, parent); parent = filepath.Dir(parent) {
+			o.inPlaceTargets[strings.ToLower(parent)] = ""
+		}
 	}
 	return err
+}
+
+// checkInPlaceBookDestination keeps book directories separate in subsequent scans.
+func (o *Organizer) checkInPlaceBookDestination(source, target string) error {
+	if _, reserved := o.inPlaceTargets[strings.ToLower(target)]; reserved {
+		return fmt.Errorf("overlapping in-place destination: %s", target)
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("in-place destination is not empty: %s", target)
+	}
+
+	for parent := filepath.Dir(target); isSubPathOf(o.config.BaseDir, parent); parent = filepath.Dir(parent) {
+		if o.inPlaceTargets[strings.ToLower(parent)] != "" {
+			return fmt.Errorf("in-place destination is inside another planned book: %s", target)
+		}
+		if parent == source {
+			continue
+		}
+		entries, err := os.ReadDir(parent)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			if entry.Name() == MetadataFileName ||
+				(o.config.UseEmbeddedMetadata && IsSupportedFile(strings.ToLower(filepath.Ext(entry.Name())))) {
+				return fmt.Errorf("in-place destination is inside an existing book: %s", parent)
+			}
+		}
+	}
+	return nil
 }
 
 // OrganizeSingleFile organizes an individual file based on its embedded metadata.
@@ -598,7 +629,7 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 	if err := requireUnoccupied(targetPath); err != nil {
 		return err
 	}
-	if o.inPlaceTargets[targetPath] {
+	if o.inPlaceTargets[strings.ToLower(targetPath)] != "" {
 		return fmt.Errorf("duplicate in-place destination: %s", targetPath)
 	}
 
@@ -640,7 +671,7 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 // addSingleFileMoveToSummary adds a single file move operation to the summary.
 func (o *Organizer) addSingleFileMoveToSummary(filePath, targetPath string) {
 	if o.inPlaceTargets != nil {
-		o.inPlaceTargets[targetPath] = true
+		o.inPlaceTargets[strings.ToLower(targetPath)] = targetPath
 	}
 	o.summary.Moves = append(o.summary.Moves, MoveSummary{
 		From: filePath,
@@ -1028,6 +1059,11 @@ func (o *Organizer) moveFiles(
 	entries, err := os.ReadDir(sourcePath)
 	if err != nil {
 		return nil, fmt.Errorf("error reading source directory: %w", err)
+	}
+	if o.inPlaceTargets != nil && sourcePath == o.config.BaseDir {
+		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return entry.Name() == LogFileName || entry.Name() == ".abook-rename.log"
+		})
 	}
 
 	// Validate the whole book before moving metadata or any audio.
