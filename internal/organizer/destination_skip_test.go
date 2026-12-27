@@ -155,6 +155,49 @@ func TestOrganizeAudiobookSkipsOccupiedDestination(t *testing.T) {
 	}
 }
 
+// TestOrganizeProceedsIntoSubdirectoryOnlyDestination verifies the opposite
+// of the skip rule: a destination containing only subfolders (no direct
+// files) is still eligible, so the move proceeds into it instead of being skipped.
+func TestOrganizeProceedsIntoSubdirectoryOnlyDestination(t *testing.T) {
+	tempDir, err := os.MkdirTemp("", "organize-proceed-subdirs")
+	if err != nil {
+		t.Fatalf("os.MkdirTemp() error = %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+
+	outputDir := filepath.Join(tempDir, "output")
+
+	// Destination with only subdirectories (no direct files): eligible.
+	freeTarget := filepath.Join(outputDir, "Test Author", "Subs Only")
+	if err := os.MkdirAll(filepath.Join(freeTarget, "nested"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	sourceDir := filepath.Join(tempDir, "source")
+	if err := os.MkdirAll(sourceDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceDir, MetadataFileName), []byte(`{"title": "Subs Only", "authors": ["Test Author"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceDir, "book.m4b"), []byte("fake audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	org := newSkipTestOrganizer(t, tempDir, outputDir, true)
+	if err := org.OrganizeAudiobook(sourceDir, NewJSONMetadataProvider(filepath.Join(sourceDir, MetadataFileName))); err != nil {
+		t.Fatalf("OrganizeAudiobook() error = %v", err)
+	}
+
+	// The book must have moved into the subdirectory-only destination.
+	if _, err := os.Stat(filepath.Join(freeTarget, "book.m4b")); err != nil {
+		t.Errorf("book.m4b was not moved into the subdirectory-only destination: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sourceDir, "book.m4b")); err == nil {
+		t.Error("book.m4b was not moved out of the source directory")
+	}
+}
+
 // TestOrganizeSingleFileSkipsOccupiedDirectory verifies single-file moves are
 // skipped into an occupied destination directory and proceed without the flag.
 func TestOrganizeSingleFileSkipsOccupiedDirectory(t *testing.T) {
