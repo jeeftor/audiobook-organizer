@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`--skip-if-destination-has-files`**: Skip organizing a book into a target folder that already contains files instead of moving into it. Folders that contain only subfolders are still eligible destinations.
+
 ### Fixed
 
 - **In-place organization (#211)**: Using the same source and output directory now previews and organizes the books in that library.

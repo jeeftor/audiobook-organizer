@@ -24,19 +24,20 @@ const ( // This makes sonar pass
 )
 
 var (
-	inputDir            string // Combined input from --dir and --input
-	outputDir           string // Combined output from --out and --output
-	replaceSpace        string
-	verbose             bool
-	dryRun              bool
-	undo                bool
-	prompt              bool
-	removeEmpty         bool
-	useEmbeddedMetadata bool
-	flat                bool
-	skipErrors          bool
-	layout              string // Directory structure layout
-	layoutTemplate      string // Custom directory structure template
+	inputDir                string // Combined input from --dir and --input
+	outputDir               string // Combined output from --out and --output
+	replaceSpace            string
+	verbose                 bool
+	dryRun                  bool
+	undo                    bool
+	prompt                  bool
+	removeEmpty             bool
+	useEmbeddedMetadata     bool
+	flat                    bool
+	skipErrors              bool
+	skipDestinationHasFiles bool
+	layout                  string // Directory structure layout
+	layoutTemplate          string // Custom directory structure template
 
 	// Field mapping flags
 	titleField   string
@@ -74,16 +75,17 @@ var envAliases = map[string][]string{
 		"AUDIOBOOK_ORGANIZER_OUT",
 		"AUDIOBOOK_ORGANIZER_OUTPUT",
 	},
-	"replace_space":    {"AO_REPLACE_SPACE", "AUDIOBOOK_ORGANIZER_REPLACE_SPACE"},
-	"verbose":          {"AO_VERBOSE", "AUDIOBOOK_ORGANIZER_VERBOSE"},
-	dryRunKey:          {"AO_DRY_RUN", "AUDIOBOOK_ORGANIZER_DRY_RUN"},
-	"undo":             {"AO_UNDO", "AUDIOBOOK_ORGANIZER_UNDO"},
-	"prompt":           {"AO_PROMPT", "AUDIOBOOK_ORGANIZER_PROMPT"},
-	removeEmptyKey:     {"AO_REMOVE_EMPTY", "AUDIOBOOK_ORGANIZER_REMOVE_EMPTY"},
-	useEmbeddedMetaKey: {"AO_USE_EMBEDDED_METADATA", "AUDIOBOOK_ORGANIZER_USE_EMBEDDED_METADATA"},
-	"flat":             {"AO_FLAT", "AUDIOBOOK_ORGANIZER_FLAT"},
-	"layout":           {"AO_LAYOUT", "AUDIOBOOK_ORGANIZER_LAYOUT"},
-	"layout-template":  {"AO_LAYOUT_TEMPLATE", "AUDIOBOOK_ORGANIZER_LAYOUT_TEMPLATE"},
+	"replace_space":                 {"AO_REPLACE_SPACE", "AUDIOBOOK_ORGANIZER_REPLACE_SPACE"},
+	"verbose":                       {"AO_VERBOSE", "AUDIOBOOK_ORGANIZER_VERBOSE"},
+	dryRunKey:                       {"AO_DRY_RUN", "AUDIOBOOK_ORGANIZER_DRY_RUN"},
+	"undo":                          {"AO_UNDO", "AUDIOBOOK_ORGANIZER_UNDO"},
+	"prompt":                        {"AO_PROMPT", "AUDIOBOOK_ORGANIZER_PROMPT"},
+	removeEmptyKey:                  {"AO_REMOVE_EMPTY", "AUDIOBOOK_ORGANIZER_REMOVE_EMPTY"},
+	useEmbeddedMetaKey:              {"AO_USE_EMBEDDED_METADATA", "AUDIOBOOK_ORGANIZER_USE_EMBEDDED_METADATA"},
+	"flat":                          {"AO_FLAT", "AUDIOBOOK_ORGANIZER_FLAT"},
+	"skip-if-destination-has-files": {"AO_SKIP_IF_DESTINATION_HAS_FILES", "AUDIOBOOK_ORGANIZER_SKIP_IF_DESTINATION_HAS_FILES"},
+	"layout":                        {"AO_LAYOUT", "AUDIOBOOK_ORGANIZER_LAYOUT"},
+	"layout-template":               {"AO_LAYOUT_TEMPLATE", "AUDIOBOOK_ORGANIZER_LAYOUT_TEMPLATE"},
 
 	// Field mapping environment variables
 	titleFieldKey:   {"AO_TITLE_FIELD", "AUDIOBOOK_ORGANIZER_TITLE_FIELD"},
@@ -150,19 +152,20 @@ var rootCmd = &cobra.Command{
 
 		org, err := organizer.NewOrganizer(
 			&organizer.OrganizerConfig{
-				BaseDir:             inputDir,
-				OutputDir:           outputDir,
-				ReplaceSpace:        viper.GetString("replace_space"),
-				Verbose:             viper.GetBool("verbose"),
-				DryRun:              viper.GetBool(dryRunKey),
-				Undo:                viper.GetBool("undo"),
-				Prompt:              viper.GetBool("prompt"),
-				RemoveEmpty:         viper.GetBool(removeEmptyKey),
-				UseEmbeddedMetadata: viper.GetBool(useEmbeddedMetaKey),
-				Flat:                viper.GetBool("flat"),
-				SkipErrors:          viper.GetBool("skip-errors"),
-				Layout:              viper.GetString("layout"),
-				LayoutTemplate:      viper.GetString("layout-template"),
+				BaseDir:                 inputDir,
+				OutputDir:               outputDir,
+				ReplaceSpace:            viper.GetString("replace_space"),
+				Verbose:                 viper.GetBool("verbose"),
+				DryRun:                  viper.GetBool(dryRunKey),
+				Undo:                    viper.GetBool("undo"),
+				Prompt:                  viper.GetBool("prompt"),
+				RemoveEmpty:             viper.GetBool(removeEmptyKey),
+				UseEmbeddedMetadata:     viper.GetBool(useEmbeddedMetaKey),
+				Flat:                    viper.GetBool("flat"),
+				SkipErrors:              viper.GetBool("skip-errors"),
+				SkipDestinationHasFiles: viper.GetBool("skip-if-destination-has-files"),
+				Layout:                  viper.GetString("layout"),
+				LayoutTemplate:          viper.GetString("layout-template"),
 				FieldMapping: organizer.FieldMapping{
 					TitleField:   viper.GetString(titleFieldKey),
 					SeriesField:  viper.GetString(seriesFieldKey),
@@ -267,6 +270,8 @@ func init() {
 		BoolVar(&flat, "flat", false, "Process files in a flat directory structure (automatically enables --use-embedded-metadata)")
 	rootCmd.PersistentFlags().
 		BoolVar(&skipErrors, "skip-errors", false, "Skip files with missing/invalid metadata instead of stopping")
+	rootCmd.PersistentFlags().
+		BoolVar(&skipDestinationHasFiles, "skip-if-destination-has-files", false, "Skip moving a book into a target folder that already contains files; folders containing only subfolders are still eligible")
 
 	// Local flags (only for root command)
 	rootCmd.Flags().StringVar(&replaceSpace, "replace_space", "", "Character to replace spaces")
@@ -302,6 +307,7 @@ func init() {
 	viper.BindPFlag(useEmbeddedMetaKey, rootCmd.PersistentFlags().Lookup(useEmbeddedMetaKey))
 	viper.BindPFlag("flat", rootCmd.PersistentFlags().Lookup("flat"))
 	viper.BindPFlag("skip-errors", rootCmd.PersistentFlags().Lookup("skip-errors"))
+	viper.BindPFlag("skip-if-destination-has-files", rootCmd.PersistentFlags().Lookup("skip-if-destination-has-files"))
 	viper.BindPFlag(titleFieldKey, rootCmd.PersistentFlags().Lookup(titleFieldKey))
 	viper.BindPFlag(seriesFieldKey, rootCmd.PersistentFlags().Lookup(seriesFieldKey))
 	viper.BindPFlag(authorFieldsKey, rootCmd.PersistentFlags().Lookup(authorFieldsKey))

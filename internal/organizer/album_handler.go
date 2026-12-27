@@ -237,6 +237,17 @@ func (o *Organizer) organizeAlbumGroup(albumGroup *AlbumGroup) error {
 			targetDir)
 	}
 
+	if o.config.SkipDestinationHasFiles {
+		occupied, err := destinationContainsFiles(targetDir)
+		if err != nil {
+			return err
+		}
+		if occupied {
+			PrintYellow("⏩ Skipping album %s: destination %s already contains files", albumGroup.Metadata.Title, targetDir)
+			return nil
+		}
+	}
+
 	// Create target directory if it doesn't exist
 	if !o.config.DryRun {
 		if err := o.fileOps.CreateDirIfNotExists(targetDir); err != nil {

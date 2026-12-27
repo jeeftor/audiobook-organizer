@@ -198,6 +198,17 @@ func (o *Organizer) processTestBook(metadataFile, audioFile, testBookDir string)
 		fmt.Println(message)
 	}
 
+	if o.config.SkipDestinationHasFiles {
+		occupied, err := destinationContainsFiles(targetDir)
+		if err != nil {
+			return err
+		}
+		if occupied {
+			PrintYellow("⏩ Skipping test book %s: destination %s already contains files", metadata.Title, targetDir)
+			return nil
+		}
+	}
+
 	if o.config.DryRun {
 		return nil
 	}
@@ -429,6 +440,26 @@ func (o *Organizer) shouldSkipMove(metadata Metadata, sourcePath, targetPath str
 	return false
 }
 
+// destinationContainsFiles reports whether the directory at path contains
+// any files directly in it. Subdirectories are ignored, so a folder that
+// only contains subfolders is still an eligible destination. A missing
+// directory is not considered occupied.
+func destinationContainsFiles(path string) (bool, error) {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // executeMove performs the actual file moving operation for an audiobook directory,
 // including logging and cleanup of empty directories.
 func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadata) error {
@@ -438,6 +469,16 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 	if o.inPlaceTargets != nil {
 		if err := o.checkInPlaceBookDestination(sourcePath, targetPath); err != nil {
 			return err
+		}
+	}
+	if o.config.SkipDestinationHasFiles {
+		occupied, err := destinationContainsFiles(targetPath)
+		if err != nil {
+			return err
+		}
+		if occupied {
+			PrintYellow("⏩ Skipping %s: destination %s already contains files", metadata.Title, targetPath)
+			return nil
 		}
 	}
 	previousMoves, previousEntries := len(o.summary.Moves), len(o.logEntries)
@@ -631,6 +672,17 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 	}
 	if o.inPlaceTargets[strings.ToLower(targetPath)] != "" {
 		return fmt.Errorf("duplicate in-place destination: %s", targetPath)
+	}
+
+	if o.config.SkipDestinationHasFiles {
+		occupied, err := destinationContainsFiles(targetDir)
+		if err != nil {
+			return err
+		}
+		if occupied {
+			PrintYellow("⏩ Skipping %s: destination %s already contains files", metadata.Title, targetDir)
+			return nil
+		}
 	}
 
 	if err := o.fileOps.CreateDirIfNotExists(targetDir); err != nil {

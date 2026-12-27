@@ -155,6 +155,7 @@ audiobook-organizer rename --dir=/path --undo
 | `--use-embedded-metadata` | - | `false` | Extract metadata from audio files |
 | `--flat` | - | `false` | Process files individually (auto-enables `--use-embedded-metadata`) |
 | `--skip-errors` | - | `false` | Skip files with missing/invalid metadata instead of stopping |
+| `--skip-if-destination-has-files` | - | `false` | Skip moving a book into a target folder that already contains files; folders containing only subfolders are still eligible |
 | `--layout` | - | `author-series-title` | Directory structure pattern |
 | `--layout-template` | - | (none) | Custom directory layout template that overrides `--layout` |
 | `--author-fields` | - | `authors` | Comma-separated fields to try for author |

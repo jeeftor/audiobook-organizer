@@ -43,6 +43,11 @@ type OrganizerConfig struct {
 
 	// SkipUnreadableMetadata lets flat scans warn and continue after metadata errors.
 	SkipUnreadableMetadata bool
+
+	// SkipDestinationHasFiles skips moving a book into a target folder that
+	// already contains files instead of moving into it. Folders that contain
+	// only subfolders are still eligible destinations.
+	SkipDestinationHasFiles bool
 }
 
 // Validate checks if the configuration is valid and returns helpful error messages
