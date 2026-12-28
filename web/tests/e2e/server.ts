@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,17 +11,28 @@ export type TestServer = {
 }
 
 const repoRoot = new URL('../../..', import.meta.url).pathname
-const serverURLPattern = /http:\/\/127\.0\.0\.1:(\d+)\/\?token=([a-f0-9]+)/
-const goExecutable = execFileSync('/usr/bin/which', ['go'], { encoding: 'utf8' }).trim()
+const serverURLPattern = /^(http:\/\/127\.0\.0\.1:\d+\/(?:\?token=[a-f0-9]+)?)\r?\n/m
 
-export async function startTestServer(options: { browseRoots?: string[] } = {}): Promise<TestServer> {
-  const browseRootArgs = (options.browseRoots ?? []).flatMap((root) => ['--browse-root', root])
-  const child = spawn(goExecutable, ['run', '.', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open', ...browseRootArgs], {
+export async function startTestServer({
+  noToken = false,
+  configPath,
+  browseRoots = [],
+}: { noToken?: boolean; configPath?: string; browseRoots?: string[] } = {}): Promise<TestServer> {
+  const args = ['run', '.', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open']
+  if (noToken) {
+    args.push('--no-token')
+  }
+  if (configPath) {
+    args.push('--config', configPath)
+  }
+  for (const root of browseRoots) {
+    args.push('--browse-root', root)
+  }
+  const child = spawn('go', args, {
     cwd: repoRoot,
     env: {
-      HOME: process.env.HOME,
+      ...process.env,
       GOCACHE: join(tmpdir(), 'audiobook-organizer-go-build'),
-      GOMODCACHE: join(tmpdir(), 'audiobook-organizer-go-mod'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -44,13 +55,11 @@ export async function startTestServer(options: { browseRoots?: string[] } = {}):
         return
       }
       clearTimeout(timeout)
-      const port = match[1]
-      const token = match[2]
-      const origin = `http://127.0.0.1:${port}`
+      const url = new URL(match[1])
       resolve({
-        origin,
-        token,
-        url: `${origin}/?token=${token}`,
+        origin: url.origin,
+        token: url.searchParams.get('token') ?? '',
+        url: url.href,
         stop: () => stopServer(child),
       })
     })

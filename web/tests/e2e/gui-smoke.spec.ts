@@ -40,6 +40,59 @@ test('#187: explains how to recover when the browser opens without the web sessi
   ).toBeVisible()
 })
 
+test('#221: initializes the embedded Web UI with session authentication disabled', async ({ page }) => {
+  const noTokenServer = await startTestServer({ noToken: true })
+  try {
+    await page.goto(noTokenServer.origin)
+
+    await expect(page.getByText(/Authentication is disabled/)).toBeVisible()
+    await expect(page.getByText(/This web session link is missing its token/)).toHaveCount(0)
+    await expect(page.getByText(/localhost connected/)).toBeVisible()
+    await expect(page.getByText(/config ready/)).toBeVisible()
+    await expect(page.getByText(/options ready/)).toBeVisible()
+  } finally {
+    await noTokenServer.stop()
+  }
+})
+
+test('#220: restores organizer defaults from YAML across server starts', async ({ page }) => {
+  const fixture = await mkdtemp(join(tmpdir(), 'abo-web-config-'))
+  try {
+    const source = join(fixture, 'source')
+    const output = join(fixture, 'output')
+    const configPath = join(fixture, 'settings.yaml')
+    await mkdir(source)
+    await mkdir(output)
+    await writeFile(configPath, [
+      `input: ${JSON.stringify(source)}`,
+      `output: ${JSON.stringify(output)}`,
+      'layout: author-title',
+      'template: "{series_number:02 - }{title}"',
+      'use-embedded-metadata: true',
+      'remove-empty: true',
+    ].join('\n'))
+
+    for (let start = 0; start < 2; start++) {
+      const configuredServer = await startTestServer({ configPath })
+      try {
+        await page.goto(configuredServer.url)
+        await expect(page.getByText(/config ready/)).toBeVisible()
+        await expect(page.getByRole('textbox', { name: 'Source folder' })).toHaveValue(source)
+        await expect(page.getByRole('textbox', { name: 'Output folder' })).toHaveValue(output)
+        await expect(page.getByRole('combobox', { name: 'Layout', exact: true })).toHaveValue('author-title')
+        await expect(page.getByRole('radio', { name: 'Embedded metadata by directory' })).toHaveAttribute('aria-checked', 'true')
+        await expect(page.getByRole('checkbox', { name: 'Remove empty source folders after run' })).toBeChecked()
+        await page.getByRole('button', { name: /Rename/ }).first().click()
+        await expect(page.getByLabel('Filename template', { exact: true })).toHaveValue('{series_number:02 - }{title}')
+      } finally {
+        await configuredServer.stop()
+      }
+    }
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
+
 test('renders staged workflows and connects to the local server', async ({ page }) => {
   await loadApp(page)
 
@@ -264,10 +317,19 @@ test('supports folder picker and drop affordances while preserving manual path e
 test('lets you select every configured server browse root', async ({ page }) => {
   const firstRoot = await mkdtemp(join(tmpdir(), 'abo-browse-first-'))
   const secondRoot = await mkdtemp(join(tmpdir(), 'abo-browse-second-'))
+  const source = join(firstRoot, 'Mounted books')
+  await mkdir(source)
+  const resolvedSource = await realpath(source)
   const resolvedSecondRoot = await realpath(secondRoot)
   const pickerServer = await startTestServer({ browseRoots: [firstRoot, secondRoot] })
   try {
     await page.goto(pickerServer.url)
+    await page.getByRole('button', { name: 'Choose source folder' }).click()
+    const sourceDialog = page.getByRole('dialog', { name: 'Choose Source folder' })
+    await sourceDialog.getByRole('button', { name: 'Mounted books' }).click()
+    await sourceDialog.getByRole('button', { name: 'Choose this folder' }).click()
+    await expect(page.getByRole('textbox', { name: 'Source folder' })).toHaveValue(resolvedSource)
+
     await page.getByRole('button', { name: 'Choose output folder' }).click()
     const dialog = page.getByRole('dialog', { name: 'Choose Output folder' })
     await dialog.getByRole('button', { name: secondRoot }).click()

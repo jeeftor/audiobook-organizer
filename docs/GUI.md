@@ -23,6 +23,33 @@ audiobook-organizer web --no-open
 
 The server generates a temporary token at startup. The browser URL includes that token, and API requests can also pass it with `X-Audiobook-Organizer-Token` or `Authorization: Bearer`. If you open the UI without the token, reopen the complete startup URL.
 
+## Load organization defaults from YAML
+
+Pass `--config` when you start `web` or `gui` to prefill organization settings. In Docker, mount the YAML file read-only and pass its container path.
+
+```yaml
+input: /books
+output: /output
+layout: author-title
+use-embedded-metadata: true
+remove-empty: true
+```
+
+```bash
+docker run --rm -p 8080:8080 \
+  -v /path/to/settings.yaml:/config.yaml:ro \
+  -v /path/to/audiobooks:/books \
+  -v /path/to/output:/output \
+  jeffsui/audiobook-organizer:latest \
+  web --host=0.0.0.0 --port=8080 --no-open --config=/config.yaml
+```
+
+Use `layout-template` for a custom organization layout, `template` for the Rename filename template, or `flat: true` to read embedded metadata by file. You can edit the loaded defaults in the browser for the current session. To change what loads on the next start, edit the YAML file.
+
+## Organize an existing library
+
+Set the source and output to the same library directory to organize it in place. Review the planned moves before running. In-place previews report destination conflicts, including overlapping book folders and destinations that differ only by letter case. In **Embedded metadata by file** mode, files with unreadable or invalid metadata appear in the preview warnings while valid files can still be selected.
+
 ## Interface
 
 The first web UI pass is an operational dashboard:
@@ -57,6 +84,28 @@ cd web && npm run install:browsers
 ```
 
 You can also point the workflow at an existing Chrome or Chrome Headless Shell binary with `ABO_DOCS_BROWSER_EXECUTABLE_PATH=/path/to/chrome make docs-web-screenshots`. Containerized visual generation is tracked separately in #148.
+
+## Docker and Reverse Proxy
+
+### Binding to all interfaces (Docker)
+
+By default the server binds to `127.0.0.1`, which is unreachable from Docker port publishing. Bind to `0.0.0.0` so the published port works:
+
+```bash
+audiobook-organizer web --host=0.0.0.0 --port=8080 --no-open
+```
+
+Point your reverse proxy or `docker run -p` at the container port (`8080`), not the host-side published port.
+
+### Disabling the session token for reverse proxies
+
+When ABO sits behind a reverse proxy that already handles authentication (Authelia, Traefik middleware, Caddy basicauth, etc.), the startup session token is redundant. Use `--no-token` to skip the session check entirely:
+
+```bash
+audiobook-organizer web --host=0.0.0.0 --port=8080 --no-open --no-token
+```
+
+With `--no-token` the startup URL has no `?token=` query parameter and all API endpoints are open. A warning is printed when `--no-token` is combined with a non-loopback bind address. Only use this flag when access is restricted by a trusted auth layer.
 
 ## Audiobookshelf
 

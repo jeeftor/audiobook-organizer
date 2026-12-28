@@ -26,6 +26,33 @@ audiobook-organizer web --no-open
 
 The server generates a temporary token at startup. The browser URL includes that token, and API requests can also pass it with `X-Audiobook-Organizer-Token` or `Authorization: Bearer`. If you open the UI without the token, reopen the complete startup URL.
 
+## Load organization defaults from YAML
+
+Pass `--config` when you start `web` or `gui` to prefill organization settings. In Docker, mount the YAML file read-only and pass its container path.
+
+```yaml
+input: /books
+output: /output
+layout: author-title
+use-embedded-metadata: true
+remove-empty: true
+```
+
+```bash
+docker run --rm -p 8080:8080 \
+  -v /path/to/settings.yaml:/config.yaml:ro \
+  -v /path/to/audiobooks:/books \
+  -v /path/to/output:/output \
+  jeffsui/audiobook-organizer:latest \
+  web --host=0.0.0.0 --port=8080 --no-open --config=/config.yaml
+```
+
+Use `layout-template` for a custom organization layout, `template` for the Rename filename template, or `flat: true` to read embedded metadata by file. You can edit the loaded defaults in the browser for the current session. To change what loads on the next start, edit the YAML file.
+
+## Organize an existing library
+
+Set the source and output to the same library directory to organize it in place. Review the planned moves before running. In-place previews report destination conflicts, including overlapping book folders and destinations that differ only by letter case. In **Embedded metadata by file** mode, files with unreadable or invalid metadata appear in the preview warnings while valid files can still be selected.
+
 ## Interface
 
 The first web UI pass is an operational dashboard:

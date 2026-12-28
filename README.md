@@ -11,7 +11,7 @@ Use this README as the quick project overview. The generated documentation site 
 
 [Getting Started](https://jeeftor.github.io/audiobook-organizer/getting-started.html) |
 [Installation](https://jeeftor.github.io/audiobook-organizer/installation.html) |
-[Choose An Interface](https://jeeftor.github.io/audiobook-organizer/interfaces.html) |
+[Choose An Interface](https://jeeftor.github.io/audiobook-organizer/interfaces/) |
 [Audiobookshelf](https://jeeftor.github.io/audiobook-organizer/audiobookshelf.html)
 
 ![Audiobook Organizer web UI preview](https://jeeftor.github.io/audiobook-organizer/assets/generated/web-ui/web-ui-metadata-json-preview.png)
@@ -54,6 +54,8 @@ audiobook-organizer \
   --dry-run \
   --verbose
 ```
+
+Dry-run can preview a new output folder without creating it. Organization refuses to overwrite existing files; rename uses collision-safe suffixes. Keep the undo log until you verify the results. See [Safety And Undo](docs/safety-and-undo.md) for recovery and retry instructions.
 
 When `metadata.json` exists beside MP3 or M4B files, Audiobook Organizer can use hybrid metadata: book-level fields come from `metadata.json`, while track-level fields can come from embedded audio tags. If your library does not have `metadata.json` files, use embedded metadata mode instead:
 
@@ -113,6 +115,8 @@ to container port `8080`, not the host-side published port.
 The folder buttons browse only the declared container paths; without `--browse-root`, type mounted paths manually.
 
 If startup warns that the UI is bound to loopback inside a container, Docker port publishing cannot reach it; restart with `--host=0.0.0.0`. A network-reachable UI also warns you to keep the session-token URL private and use a trusted HTTPS/authenticated proxy.
+
+To prefill Web UI organization settings, mount a YAML file and pass `web --config=/config.yaml`. See [Web UI configuration](docs/GUI.md#load-organization-defaults-from-yaml) for an example.
 
 Release archives and Linux packages are available from [GitHub Releases](https://github.com/jeeftor/audiobook-organizer/releases). See the [installation guide](docs/INSTALLATION.md) for package details and platform notes.
 
@@ -178,6 +182,8 @@ Preview an organization run:
 ```bash
 audiobook-organizer --dir=/books/source --out=/books/organized --dry-run
 ```
+
+To preview reorganizing an existing library in place, set both directories to `/books`.
 
 Rename files with a template:
 

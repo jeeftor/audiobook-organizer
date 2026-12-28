@@ -59,7 +59,10 @@ func (s *Service) BrowseDirectories(
 	}
 	resolvedPath, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, fmt.Errorf("resolve directory path: %w", err)
+		return nil, fmt.Errorf("could not resolve server directory")
+	}
+	if !isWithinBrowseRoots(resolvedPath, s.config.BrowseRoots) {
+		return nil, fmt.Errorf("directory is outside configured browse roots")
 	}
 	info, err := os.Stat(resolvedPath)
 	if err != nil {
@@ -68,10 +71,6 @@ func (s *Service) BrowseDirectories(
 	if !info.IsDir() {
 		return nil, fmt.Errorf("path is not a directory: %s", path)
 	}
-	if !isWithinBrowseRoots(resolvedPath, s.config.BrowseRoots) {
-		return nil, fmt.Errorf("directory is outside configured browse roots")
-	}
-
 	entries, err := os.ReadDir(resolvedPath)
 	if err != nil {
 		return nil, fmt.Errorf("read directory: %w", err)
@@ -83,12 +82,12 @@ func (s *Service) BrowseDirectories(
 	}
 	for _, entry := range entries {
 		childPath := filepath.Join(resolvedPath, entry.Name())
-		childInfo, statErr := os.Stat(childPath)
-		if statErr != nil || !childInfo.IsDir() {
-			continue
-		}
 		resolvedChild, resolveErr := filepath.EvalSymlinks(childPath)
 		if resolveErr != nil || !isWithinBrowseRoots(resolvedChild, s.config.BrowseRoots) {
+			continue
+		}
+		childInfo, statErr := os.Stat(resolvedChild)
+		if statErr != nil || !childInfo.IsDir() {
 			continue
 		}
 		response.Directories = append(

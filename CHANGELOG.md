@@ -9,7 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Server folder browser**: Docker and remote web UI deployments can expose explicitly configured `--browse-root` directories for source and output selection without exposing the rest of the container filesystem.
+- **Server folder browser (#205)**: Docker and remote web UI deployments can expose explicitly configured `--browse-root` directories for source and output selection without exposing the rest of the container filesystem.
+
+### Fixed
+
+- **In-place organization (#211)**: Using the same source and output directory now previews and organizes the books in that library.
+- **Web UI YAML defaults (#220)**: The Rename screen now loads the filename template from your YAML configuration.
+- **Web UI embedded metadata (#215)**: File-by-file previews warn about unreadable files and keep valid books available to organize.
+
+## [v0.14.2] — 2026-12-18
+
+### Fixed
+
+- **Web UI YAML defaults (#220)**: Organization layout, custom layout templates, metadata mode, and empty-folder cleanup load from your configuration file at startup.
+- **Release builds**: Stable and beta releases use a supported GitHub-hosted macOS runner.
+- **Documentation (#209)**: The README interface comparison link opens the current documentation page.
+
+## [v0.14.1] — 2026-12-18
+
+### Fixed
+
+- **Docker Web UI startup (#221)**: The Web UI now loads its configuration and options when launched with `--no-token`.
+
+## [v0.14.0] — 2026-11-01
+
+### Added
+
+- **`--no-token` web flag**: Users behind a trusted reverse proxy (Authelia, Traefik, Caddy, etc.) can now start the web UI with `--no-token` to skip session token auth entirely. The startup URL has no `?token=` parameter and a warning is printed when combined with a non-loopback bind.
 - **ABS metadata-source rename workflow**: The local web UI can now rename mapped Audiobookshelf library files directly from validated ABS metadata, preserving per-file track numbers while keeping the normal preview, selection, conflict, undo-log, and dry-run safeguards.
 - **Guided web setup**: The local browser UI now offers **Guide Me** for selecting organize or rename, choosing metadata source, routing Audiobookshelf users through validated ABS setup, and handing off to the existing dry-run workflow.
 - **Successful web UI test evidence**: GitHub browser jobs now retain Playwright reports, final screenshots, and a per-test evidence summary for green runs as well as failures.
@@ -19,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes refresh the dry-run preview before any filesystem operation.
 
 ### Fixed
+
+- **Review safety regressions (#212)**: Prevent destination overwrites and metadata path escapes; make dry-run undo and new-output previews read-only; retain only successful moves and retryable undo failures in logs; stop empty-directory cleanup when no progress is made.
+- **Rename planning**: Reserve existing full destination paths, preserve collision-resolved names for selected preview rows, and enforce required fields in strict mode.
+- **Recovery history**: Preserve organize and rename logs across successive runs, refuse to replace unreadable history, stop blocked undo chains before older dependencies, and roll back new moves when saving their log fails.
+- **Flat organization**: Honor selected source files and every supported single-file layout.
+- **Audiobookshelf discovery**: Use page-based pagination, the registered SQLite driver and current library-folder schema, and component-aware longest-prefix path mappings.
+- **Regression verification**: Isolate TUI worker state from rendering, restore tagged integration checks, and add core, CLI, browser, race, and ABS matrix regression coverage.
 
 - **Docker web UI diagnostics**: Startup now warns when a container uses the unreachable loopback bind and when a web UI is network-reachable.
 - **Custom metadata author mappings**: Arrays from `metadata.json` now apply correctly when selected as an author field in the web UI.

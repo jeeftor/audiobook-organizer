@@ -14,8 +14,11 @@
       <span class="server-status">{{ serverLabel }}</span>
     </header>
 
-    <p v-if="!hasWebSessionToken" class="inline-alert session-token-alert" role="alert">
+    <p v-if="!hasWebSessionToken && serverRequiresToken" class="inline-alert session-token-alert" role="alert">
       This web session link is missing its token. Reopen the complete startup URL.
+    </p>
+    <p v-if="!serverRequiresToken" class="inline-alert no-auth-warning" role="alert">
+      Authentication is disabled. Ensure your reverse proxy restricts access to this UI.
     </p>
 
     <section v-if="guideOpen" class="guide-backdrop" role="presentation" @click.self="closeGuide">
@@ -123,6 +126,7 @@
         <div class="action-row" aria-label="Server browse roots">
           <button v-for="root in browseRoots" :key="root" class="secondary-action compact-action" type="button" @click="loadServerDirectory(root)">{{ root }}</button>
         </div>
+        <p v-if="browseDirectory"><code>{{ browseDirectory.path }}</code></p>
         <div v-if="!browseError" class="guide-choice-grid" role="list">
           <button v-if="browseDirectory?.parent" class="guide-choice" type="button" @click="loadServerDirectory(browseDirectory.parent)">..</button>
           <button v-for="directory in browseDirectory?.directories" :key="directory.path" class="guide-choice" type="button" @click="loadServerDirectory(directory.path)"><FolderOpen :size="22" /><strong>{{ directory.name }}</strong></button>
@@ -1052,6 +1056,7 @@ const defaultFieldMapping: FieldMapping = {
 const fieldMappingFieldNames = ['title', 'authors', 'author', 'artist', 'album_artist', 'series', 'album', 'track', 'track_number', 'disc', 'discnumber']
 
 const health = ref('offline')
+const serverRequiresToken = ref(true)
 const configState = ref<LoadState>('loading')
 const optionsState = ref<LoadState>('loading')
 const activeWorkflow = ref<WorkflowId>('organize')
@@ -1069,6 +1074,7 @@ const browseRoots = ref<string[]>([])
 const browseDialogField = ref<PathFieldId | null>(null)
 const browseDirectory = ref<DirectoryBrowseResponse | null>(null)
 const browseError = ref('')
+let browseRequest = 0
 const sourcePathMessage = ref('')
 const outputPathMessage = ref('')
 const activePathDropTarget = ref<PathFieldId | null>(null)
@@ -1816,11 +1822,12 @@ function addActionError(label: string, detail: string, requestStarted: boolean) 
 }
 
 function openPathPicker(field: PathFieldId) {
-	if (browseRoots.value.length > 0) {
-		void openServerPathPicker(field)
-		return
-	}
   clearPathMessage(field)
+  if (browseRoots.value.length > 0) {
+    browseDialogField.value = field
+    void loadServerDirectory(browseRoots.value[0])
+    return
+  }
   const picker = field === 'source' ? sourceFolderPicker.value : outputFolderPicker.value
   if (!picker) {
     setPathMessage(field, 'Folder selection is unavailable here. Type or paste the folder path instead.')
@@ -1830,31 +1837,33 @@ function openPathPicker(field: PathFieldId) {
   picker.click()
 }
 
-async function openServerPathPicker(field: PathFieldId) {
-	browseDialogField.value = field
-	browseError.value = ''
-	await loadServerDirectory(browseRoots.value[0])
-}
-
 async function loadServerDirectory(path: string) {
-	try {
-		browseError.value = ''
-		browseDirectory.value = await apiGet<DirectoryBrowseResponse>(`/api/paths/browse?path=${encodeURIComponent(path)}`)
-	} catch (error) {
-		browseError.value = error instanceof Error ? error.message : 'Unable to browse server folders.'
-	}
+  const request = ++browseRequest
+  browseError.value = ''
+  browseDirectory.value = null
+  try {
+    const directory = await apiGet<DirectoryBrowseResponse>(`/api/paths/browse?path=${encodeURIComponent(path)}`)
+    if (request === browseRequest) {
+      browseDirectory.value = directory
+    }
+  } catch (error) {
+    if (request === browseRequest) {
+      browseError.value = error instanceof Error ? error.message : 'Unable to browse server folders.'
+    }
+  }
 }
 
 function selectServerDirectory() {
-	if (!browseDialogField.value || !browseDirectory.value) return
-	setPathValue(browseDialogField.value, browseDirectory.value.path)
-	setPathMessage(browseDialogField.value, `${pathLabel(browseDialogField.value)} selected from server folders.`)
-	closeServerPathPicker()
+  if (!browseDialogField.value || !browseDirectory.value) return
+  setPathValue(browseDialogField.value, browseDirectory.value.path)
+  setPathMessage(browseDialogField.value, `${pathLabel(browseDialogField.value)} selected from server folders.`)
+  closeServerPathPicker()
 }
 
 function closeServerPathPicker() {
-	browseDialogField.value = null
-	browseDirectory.value = null
+  browseRequest++
+  browseDialogField.value = null
+  browseDirectory.value = null
 }
 
 function handlePathPickerChange(field: PathFieldId, event: Event) {
@@ -2370,7 +2379,7 @@ function buildOrganizerConfig(dryRun: boolean, selectedSourcePaths?: string[]): 
     dry_run: dryRun,
     remove_empty: removeEmpty.value,
     use_embedded_metadata: shouldUseEmbeddedMetadata(),
-    flat: shouldUseFlatMode(),
+    flat: scanMode.value === 'embedded-file',
     skip_errors: defaults?.skip_errors ?? false,
     layout: selectedLayout,
     layout_template: customLayoutSelected ? layoutTemplate.value.trim() : '',
@@ -2463,13 +2472,6 @@ function assertABSSetupReady() {
 
 function shouldUseEmbeddedMetadata() {
   return scanMode.value === 'embedded-directory' || scanMode.value === 'embedded-file'
-}
-
-function shouldUseFlatMode() {
-  if (scanMode.value === 'embedded-file') {
-    return true
-  }
-  return organizerDefaults.value?.flat ?? false
 }
 
 function resetOrganizeResults() {
@@ -2652,19 +2654,20 @@ function now() {
 }
 
 onMounted(async () => {
-  if (!hasWebSessionToken) {
-    bootstrapComplete.value = true
-    return
-  }
-
   addRequestStart('Health check', 'GET /api/health')
   try {
     const response = await apiGet<HealthResponse>('/api/health')
     health.value = response.status
+    serverRequiresToken.value = response.auth_required !== false
     addRequestSuccess('Health check', `Server reported ${response.status}.`)
   } catch {
     health.value = 'offline'
     addRequestError('Health check', 'Server health request failed.')
+  }
+
+  if (!hasWebSessionToken && serverRequiresToken.value) {
+    bootstrapComplete.value = true
+    return
   }
 
   addRequestStart('Initial config', 'GET /api/config/initial')

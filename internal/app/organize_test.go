@@ -10,6 +10,52 @@ import (
 	"testing"
 )
 
+func TestFlatWebPreviewReportsUnreadableMetadataAndPlansOtherFiles(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(root, "input")
+	output := filepath.Join(root, "output")
+	if err := os.Mkdir(input, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	valid := filepath.Join(input, "valid.epub")
+	data, err := os.ReadFile("../../testdata/epub/title-author-series1.epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(valid, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(input, "empty.m4a")
+	writeFile(t, empty, "")
+	service := NewService(DefaultWebConfig("127.0.0.1", 0, false, input, output))
+	config := organizeTestConfig(input, output, true)
+	config.Flat = true
+	config.UseEmbeddedMetadata = true
+	preview, err := service.PreviewOrganize(context.Background(), OrganizeRequest{Config: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moves := preview.Summary.Moves; len(moves) != 1 || moves[0].From != valid {
+		t.Fatalf("unexpected moves: %+v", moves)
+	}
+	if warnings := preview.Summary.MetadataMissing; len(warnings) != 1 || warnings[0] != empty {
+		t.Fatalf("unexpected warnings: %+v", warnings)
+	}
+	assertFileExists(t, empty)
+	assertFileNotExists(t, output)
+	run, err := service.RunOrganize(context.Background(), OrganizeRequest{Config: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFileExists(t, preview.Summary.Moves[0].To)
+	assertFileExists(t, run.LogPath)
+	assertFileExists(t, empty)
+	assertFileNotExists(t, valid)
+}
+
 func TestOrganizeUsesABSMetadataSourceForPreviewAndRun(t *testing.T) {
 	service := NewService(DefaultWebConfig("127.0.0.1", 0, false, "", ""))
 	root := t.TempDir()
@@ -214,8 +260,12 @@ func TestPreviewOrganizeUsesCustomLayoutTemplate(t *testing.T) {
 	if got := len(resp.Summary.Moves); got != 1 {
 		t.Fatalf("Moves length = %d, want 1", got)
 	}
+	resolvedOutput, err := filepath.EvalSymlinks(outputDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	wantTarget := filepath.Join(
-		outputDir,
+		resolvedOutput,
 		"App Author",
 		"App Series",
 		"1 - App Test Book (App Narrator)",

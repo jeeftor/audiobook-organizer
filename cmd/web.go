@@ -39,6 +39,8 @@ func addWebFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("open", true, "Open the web UI in the default browser")
 	cmd.Flags().Bool("no-open", false, "Do not open the web UI in the default browser")
 	cmd.Flags().
+		Bool("no-token", false, "Disable session token authentication (use when a trusted reverse proxy handles access control)")
+	cmd.Flags().
 		StringSlice("browse-root", nil, "Server directory root available to the web UI (repeatable)")
 }
 
@@ -52,15 +54,18 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		openBrowser = false
 	}
 
-	inputDir := firstNonEmpty(viper.GetString("input"), viper.GetString("dir"))
-	outputDir := firstNonEmpty(viper.GetString("output"), viper.GetString("out"))
+	noToken, _ := cmd.Flags().GetBool("no-token")
 
-	token, err := newSessionToken()
-	if err != nil {
-		return err
+	var token string
+	if !noToken {
+		var err error
+		token, err = newSessionToken()
+		if err != nil {
+			return err
+		}
 	}
 
-	webConfig := app.DefaultWebConfig(host, port, openBrowser, inputDir, outputDir)
+	webConfig := initialWebConfig(viper.GetViper(), host, port, openBrowser)
 	webConfig.BrowseRoots = browseRoots
 	service := app.NewService(webConfig)
 	webServer, err := server.New(server.Config{Token: token}, service)
@@ -78,6 +83,12 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	if warning := webBindWarning(host, runningInContainer()); warning != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), warning)
 	}
+	if noToken && !isLoopbackHost(host) {
+		fmt.Fprintln(
+			cmd.ErrOrStderr(),
+			"Warning: session token disabled. Ensure access is restricted by your reverse proxy.",
+		)
+	}
 	if openBrowser {
 		if err := openURL(url); err != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Could not open browser automatically: %v\n", err)
@@ -85,6 +96,29 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	}
 
 	return webServer.Serve(context.Background(), listener)
+}
+
+func initialWebConfig(
+	settings *viper.Viper,
+	host string,
+	port int,
+	openBrowser bool,
+) app.WebConfig {
+	inputDir := firstNonEmpty(settings.GetString("input"), settings.GetString("dir"))
+	outputDir := firstNonEmpty(settings.GetString("output"), settings.GetString("out"))
+	config := app.DefaultWebConfig(host, port, openBrowser, inputDir, outputDir)
+	config.Organizer.Layout = firstNonEmpty(settings.GetString("layout"), config.Organizer.Layout)
+	config.Organizer.LayoutTemplate = settings.GetString("layout-template")
+	config.Organizer.Flat = settings.GetBool("flat")
+	config.Organizer.UseEmbeddedMetadata = config.Organizer.Flat ||
+		settings.GetBool(useEmbeddedMetaKey)
+	config.Organizer.RemoveEmpty = settings.GetBool(removeEmptyKey)
+	config.Rename.Template = firstNonEmpty(
+		settings.GetString("template"),
+		settings.GetString("rename-template"),
+		config.Rename.Template,
+	)
+	return config
 }
 
 func webBindWarning(host string, inContainer bool) string {

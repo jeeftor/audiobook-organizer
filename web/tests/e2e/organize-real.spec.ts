@@ -16,6 +16,89 @@ test.afterAll(async () => {
   await server?.stop()
 })
 
+test('#211: previews and runs an in-place reorganization', async ({ page }) => {
+  const fixture = await createOrganizeFixture()
+  const target = join(fixture.sourceDir, 'Fixture Author', 'Fixture Series', 'Fixture Book', 'audio.mp3')
+  try {
+    await loadApp(page)
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(fixture.sourceDir)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(fixture.sourceDir)
+    await expectSummaryValue(page, 'Planned moves', '1')
+    expect(await pathExists(target)).toBe(false)
+
+    await page.getByRole('button', { name: 'Review & Run', exact: true }).click()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Run 1 Selected Move' }).click()
+    await expect(page.getByRole('heading', { name: 'Organize Run Complete' })).toBeVisible()
+    expect(await pathExists(target)).toBe(true)
+    expect(await pathExists(join(fixture.sourceDir, 'fixture-book', 'audio.mp3'))).toBe(false)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test('#215: previews valid files alongside an unreadable audio file', async ({ page }) => {
+  const fixture = await createEmbeddedEPUBFixture()
+  const empty = join(fixture.sourceDir, 'empty.m4a')
+  try {
+    await writeFile(empty, '')
+    await loadApp(page)
+    await page.getByRole('radio', { name: 'Embedded metadata by file' }).click()
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(fixture.sourceDir)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(fixture.outputDir)
+    await expectSummaryValue(page, 'Planned moves', '1')
+    await expect(page.locator('.warning-list').getByText('empty.m4a')).toBeVisible()
+    expect(await pathExists(empty)).toBe(true)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test('#211: falls back to embedded metadata for a loose-file library in place', async ({ page }) => {
+  const fixture = await createEmbeddedEPUBFixture()
+  const library = join(fixture.sourceDir, 'embedded-book')
+  try {
+    await loadApp(page)
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(library)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(library)
+    await expect(page.getByRole('radio', { name: 'Embedded metadata by file' })).toHaveAttribute('aria-checked', 'true')
+    await expectSummaryValue(page, 'Planned moves', '1')
+    expect(await pathExists(fixture.sourceFile)).toBe(true)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+test('uses the browser metadata selection after starting in YAML flat mode', async ({ page }) => {
+  const fixture = await createOrganizeFixture()
+  const configPath = join(fixture.sourceDir, '..', 'settings.yaml')
+  let configuredServer: TestServer | undefined
+  try {
+    await writeFile(configPath, [
+      `input: ${JSON.stringify(fixture.sourceDir)}`,
+      `output: ${JSON.stringify(fixture.outputDir)}`,
+      'flat: true',
+    ].join('\n'))
+    configuredServer = await startTestServer({ configPath })
+    await page.goto(configuredServer.url)
+    await expect(page.getByRole('radio', { name: 'Embedded metadata by file' })).toHaveAttribute('aria-checked', 'true')
+
+    const preview = page.waitForResponse((response) => {
+      return response.url().endsWith('/api/organize/preview') &&
+        response.request().postDataJSON()?.config?.metadata_source === 'json'
+    })
+    await page.getByRole('radio', { name: 'metadata.json', exact: true }).click()
+    const response = await preview
+    expect(response.request().postDataJSON().config.flat).toBe(false)
+    expect(response.ok()).toBe(true)
+    await expect(page.getByText(fixture.expectedDir)).toBeVisible()
+    await expect.poll(() => pathExists(fixture.expectedFile)).toBe(false)
+  } finally {
+    await configuredServer?.stop()
+    await fixture.cleanup()
+  }
+})
+
 test('runs organize preview and execution against real filesystem fixtures', async ({ page }) => {
   test.setTimeout(60_000)
 
@@ -265,8 +348,9 @@ test('reports real backend path validation errors for organize preview', async (
     await page.getByRole('textbox', { name: 'Source folder' }).fill(fixture.sourceDir)
     await page.getByRole('textbox', { name: 'Output folder' }).fill(fixture.missingOutputDir)
 
-    await expect(page.locator('.inline-alert').filter({ hasText: 'error resolving output directory path' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Review & Run Select, execute, inspect' })).toBeDisabled()
+    await expect(page.getByRole('heading', { name: 'Organize preview ready' })).toBeVisible()
+    await expect.poll(() => pathExists(fixture.missingOutputDir)).toBe(false)
+    await expect(page.getByRole('button', { name: 'Review & Run Select, execute, inspect' })).toBeEnabled()
 
     await page.getByRole('textbox', { name: 'Output folder' }).fill(fixture.outputDir)
 
@@ -277,6 +361,36 @@ test('reports real backend path validation errors for organize preview', async (
     expect(organizeRequests.filter((path) => path === '/api/organize/preview')).toHaveLength(2)
   } finally {
     await fixture.cleanup()
+  }
+})
+
+test('flat mode moves only selected files and previews a new output folder without creating it', async ({ page }) => {
+  test.setTimeout(60_000)
+  const root = await mkFixtureRoot()
+  try {
+    const input = join(root, 'input')
+    const output = join(root, 'not-created')
+    await mkdir(input)
+    const audio = join(repoRoot, 'testdata', 'test-scenarios', 'single-file', 'single_book.mp3')
+    await copyFile(audio, join(input, 'a.mp3'))
+    await copyFile(audio, join(input, 'b.mp3'))
+    await loadApp(page)
+    await page.getByRole('radio', { name: 'Embedded metadata by file' }).click()
+    await page.getByRole('textbox', { name: 'Source folder' }).fill(input)
+    await page.getByRole('textbox', { name: 'Output folder' }).fill(output)
+    await expect(page.getByRole('heading', { name: 'Organize preview ready' })).toBeVisible()
+    await expectSummaryValue(page, 'Planned moves', '2')
+    expect(await pathExists(output)).toBe(false)
+    await page.getByRole('button', { name: 'Review & Run', exact: true }).click()
+    await page.locator('.selectable-list input[type="checkbox"]').nth(1).uncheck()
+    page.once('dialog', dialog => dialog.accept())
+    await page.getByRole('button', { name: 'Run 1 Selected Move' }).click()
+    await expect(page.getByRole('heading', { name: 'Organize Run Complete' })).toBeVisible()
+    expect(await pathExists(join(input, 'a.mp3'))).toBe(false)
+    expect(await pathExists(join(input, 'b.mp3'))).toBe(true)
+    expect(await pathExists(join(output, '.abook-org.log'))).toBe(true)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 
@@ -514,7 +628,7 @@ async function createPathErrorFixture(): Promise<PathErrorFixture> {
 }
 
 async function mkFixtureRoot(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'abo-web-organize-'))
+  return realpath(await mkdtemp(join(tmpdir(), 'abo-web-organize-')))
 }
 
 async function createFieldMappingFixture(): Promise<{

@@ -2,12 +2,13 @@
 package organizer
 
 import (
+	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,8 +46,12 @@ func (o *Organizer) handleFlatMode(path string, info os.FileInfo, err error) err
 	}
 
 	// Skip output directory to avoid processing files we just organized
-	if o.config.OutputDir != "" &&
+	if o.config.OutputDir != "" && o.inPlaceTargets == nil &&
 		(path == o.config.OutputDir || isSubPathOf(o.config.OutputDir, path)) {
+		return nil
+	}
+
+	if !info.IsDir() && !o.IsAllowedSourcePath(path) {
 		return nil
 	}
 
@@ -58,6 +63,11 @@ func (o *Organizer) handleFlatMode(path string, info os.FileInfo, err error) err
 	}
 
 	if err := o.processFlatDirectory(path, info); err != nil {
+		var metadataErr embeddedMetadataError
+		if o.config.SkipUnreadableMetadata && errors.As(err, &metadataErr) {
+			o.handleMissingMetadata(path)
+			return nil
+		}
 		if o.config.SkipErrors {
 			PrintYellow("⏩ Skipping %s: %v", filepath.Base(path), err)
 			return nil
@@ -84,8 +94,11 @@ func (o *Organizer) handleHierarchicalMode(path string, info os.FileInfo) error 
 
 	organized, err := o.tryOrganizeWithMetadata(path)
 	if err != nil {
-		PrintRed("❌ Error processing %s: %v", path, err)
-		return nil
+		if o.config.SkipErrors {
+			PrintRed("❌ Error processing %s: %v", path, err)
+			return nil
+		}
+		return err
 	}
 
 	if organized {
@@ -99,7 +112,7 @@ func (o *Organizer) handleHierarchicalMode(path string, info os.FileInfo) error 
 // shouldSkipOutputDirectory checks if the current path is the output directory
 // and should be skipped during processing to avoid recursive organization.
 func (o *Organizer) shouldSkipOutputDirectory(path string) bool {
-	return o.config.OutputDir != "" && path == o.config.OutputDir
+	return o.inPlaceTargets == nil && o.config.OutputDir != "" && path == o.config.OutputDir
 }
 
 // handleMissingMetadata logs directories that don't contain any usable metadata.
@@ -419,38 +432,93 @@ func (o *Organizer) shouldSkipMove(metadata Metadata, sourcePath, targetPath str
 // executeMove performs the actual file moving operation for an audiobook directory,
 // including logging and cleanup of empty directories.
 func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadata) error {
-	fileNames, err := o.moveFiles(sourcePath, targetPath, metadata)
-	if err != nil {
+	if err := o.validateDestination(targetPath); err != nil {
 		return err
 	}
+	if o.inPlaceTargets != nil {
+		if err := o.checkInPlaceBookDestination(sourcePath, targetPath); err != nil {
+			return err
+		}
+	}
+	previousMoves, previousEntries := len(o.summary.Moves), len(o.logEntries)
+	fileNames, err := o.moveFiles(sourcePath, targetPath, metadata)
+	if !o.config.DryRun && len(fileNames) > 0 {
+		logErr := o.updateLogAndCleanup(sourcePath, targetPath, fileNames)
+		if logErr != nil && len(o.logEntries) == previousEntries {
+			o.summary.Moves = o.summary.Moves[:previousMoves]
+		}
+		err = errors.Join(err, logErr)
+	}
+	if o.inPlaceTargets != nil && len(o.summary.Moves) > previousMoves {
+		o.inPlaceTargets[strings.ToLower(targetPath)] = targetPath
+		for parent := filepath.Dir(targetPath); isSubPathOf(o.config.BaseDir, parent); parent = filepath.Dir(parent) {
+			o.inPlaceTargets[strings.ToLower(parent)] = ""
+		}
+	}
+	return err
+}
 
-	if !o.config.DryRun {
-		o.updateLogAndCleanup(sourcePath, targetPath, fileNames)
+// checkInPlaceBookDestination keeps book directories separate in subsequent scans.
+func (o *Organizer) checkInPlaceBookDestination(source, target string) error {
+	if _, reserved := o.inPlaceTargets[strings.ToLower(target)]; reserved {
+		return fmt.Errorf("overlapping in-place destination: %s", target)
+	}
+	entries, err := os.ReadDir(target)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("in-place destination is not empty: %s", target)
 	}
 
+	for parent := filepath.Dir(target); isSubPathOf(o.config.BaseDir, parent); parent = filepath.Dir(parent) {
+		if o.inPlaceTargets[strings.ToLower(parent)] != "" {
+			return fmt.Errorf("in-place destination is inside another planned book: %s", target)
+		}
+		if parent == source {
+			continue
+		}
+		entries, err := os.ReadDir(parent)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			if entry.Name() == MetadataFileName ||
+				(o.config.UseEmbeddedMetadata && IsSupportedFile(strings.ToLower(filepath.Ext(entry.Name())))) {
+				return fmt.Errorf("in-place destination is inside an existing book: %s", parent)
+			}
+		}
+	}
 	return nil
 }
 
 // OrganizeSingleFile organizes an individual file based on its embedded metadata.
 // This is primarily used in flat mode where files are processed individually.
 func (o *Organizer) OrganizeSingleFile(filePath string, provider MetadataProvider) error {
+	readEmbedded := provider == nil
 	if provider == nil {
 		var err error
 		provider, err = o.getMetadataProvider(filePath)
 		if err != nil {
-			return fmt.Errorf("error getting metadata provider: %w", err)
+			return embeddedMetadataError{fmt.Errorf("error getting metadata provider: %w", err)}
 		}
 	}
 
 	metadata, err := o.prepareMetadata(provider)
 	if err != nil {
-		return err
+		return embeddedMetadataError{err}
 	}
 
 	o.logMetadataIfVerbose(metadata, provider)
 
 	if err := metadata.Validate(); err != nil {
-		return err
+		return embeddedMetadataError{err}
+	}
+	if readEmbedded {
+		o.summary.MetadataFound = append(o.summary.MetadataFound, filePath)
 	}
 
 	targetPath, err := o.calculateSingleFileTargetPathE(filePath, metadata)
@@ -468,6 +536,10 @@ func (o *Organizer) OrganizeSingleFile(filePath string, provider MetadataProvide
 
 	return o.executeSingleFileMove(filePath, targetPath, metadata)
 }
+
+type embeddedMetadataError struct{ error }
+
+func (e embeddedMetadataError) Unwrap() error { return e.error }
 
 // StaticMetadataProvider returns caller-supplied metadata for a known source path.
 type StaticMetadataProvider struct {
@@ -532,42 +604,10 @@ func (o *Organizer) calculateSingleFileTargetDirE(
 	filePath string,
 	metadata Metadata,
 ) (string, error) {
-	baseDir := o.getBaseDirForSingleFile(filePath)
-
-	if strings.TrimSpace(o.config.LayoutTemplate) != "" {
-		return o.layoutCalculator.CalculateTargetPathInBaseE(metadata, baseDir)
-	}
-
-	// Use PathBuilder for cleaner path construction
-	pathBuilder := NewPathBuilder().WithSanitizer(o.SanitizePath)
-
-	switch o.config.Layout {
-	case "author-only":
-		return pathBuilder.AddAuthor(strings.Join(metadata.Authors, ",")).Build(baseDir), nil
-	case "author-title":
-		return pathBuilder.
-			AddAuthor(strings.Join(metadata.Authors, ",")).
-			AddTitle(metadata.Title).
-			Build(baseDir), nil
-	case "author-series-title", "":
-		pathBuilder.AddAuthor(strings.Join(metadata.Authors, ","))
-		if validSeries := metadata.GetValidSeries(); validSeries != "" {
-			pathBuilder.AddSeries(validSeries)
-			// Only add title if it's different from the series
-			if validSeries != metadata.Title {
-				pathBuilder.AddTitle(metadata.Title)
-			}
-		} else {
-			// No series, just add the title
-			pathBuilder.AddTitle(metadata.Title)
-		}
-		return pathBuilder.Build(baseDir), nil
-	default:
-		return pathBuilder.
-			AddAuthor(strings.Join(metadata.Authors, ",")).
-			AddTitle(metadata.Title).
-			Build(baseDir), nil
-	}
+	return o.layoutCalculator.CalculateTargetPathInBaseE(
+		metadata,
+		o.getBaseDirForSingleFile(filePath),
+	)
 }
 
 // getBaseDirForSingleFile determines the base directory to use for single file operations,
@@ -583,6 +623,15 @@ func (o *Organizer) getBaseDirForSingleFile(filePath string) string {
 // directory creation, dry-run handling, and logging.
 func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata Metadata) error {
 	targetDir := filepath.Dir(targetPath)
+	if err := o.validateDestination(targetPath); err != nil {
+		return err
+	}
+	if err := requireUnoccupied(targetPath); err != nil {
+		return err
+	}
+	if o.inPlaceTargets[strings.ToLower(targetPath)] != "" {
+		return fmt.Errorf("duplicate in-place destination: %s", targetPath)
+	}
 
 	if err := o.fileOps.CreateDirIfNotExists(targetDir); err != nil {
 		return fmt.Errorf("error creating target directory: %w", err)
@@ -606,20 +655,24 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 		return err
 	}
 
-	o.addSingleFileMoveToSummary(filePath, targetPath)
 	originalName := filepath.Base(filePath)
 	targetName := filepath.Base(targetPath)
-	o.updateLogAndCleanup(
+	if err := o.updateLogAndCleanup(
 		filepath.Dir(filePath),
 		filepath.Dir(targetPath),
 		[]FilePair{{From: originalName, To: targetName}},
-	)
-
+	); err != nil {
+		return err
+	}
+	o.addSingleFileMoveToSummary(filePath, targetPath)
 	return nil
 }
 
 // addSingleFileMoveToSummary adds a single file move operation to the summary.
 func (o *Organizer) addSingleFileMoveToSummary(filePath, targetPath string) {
+	if o.inPlaceTargets != nil {
+		o.inPlaceTargets[strings.ToLower(targetPath)] = targetPath
+	}
 	o.summary.Moves = append(o.summary.Moves, MoveSummary{
 		From: filePath,
 		To:   targetPath,
@@ -798,12 +851,8 @@ func (o *Organizer) getMetadataProvider(filePath string) (MetadataProvider, erro
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch ext {
 	case ".epub":
-		// Track metadata file in summary
-		o.summary.MetadataFound = append(o.summary.MetadataFound, filePath)
 		return NewEPUBMetadataProvider(filePath), nil
 	case ".mp3", ".m4b", ".m4a":
-		// Track metadata file in summary
-		o.summary.MetadataFound = append(o.summary.MetadataFound, filePath)
 		return NewAudioMetadataProvider(filePath), nil
 	default:
 		return nil, fmt.Errorf("unsupported file type: %s", ext)
@@ -811,7 +860,7 @@ func (o *Organizer) getMetadataProvider(filePath string) (MetadataProvider, erro
 }
 
 // updateLogAndCleanup records the move operation in logs and cleans up empty directories.
-func (o *Organizer) updateLogAndCleanup(sourcePath, targetPath string, fileNames []FilePair) {
+func (o *Organizer) updateLogAndCleanup(sourcePath, targetPath string, fileNames []FilePair) error {
 	o.logEntries = append(o.logEntries, LogEntry{
 		Timestamp:  time.Now(),
 		SourcePath: sourcePath,
@@ -820,8 +869,23 @@ func (o *Organizer) updateLogAndCleanup(sourcePath, targetPath string, fileNames
 	})
 
 	if err := o.saveLog(); err != nil {
-		PrintYellow("⚠️  Warning: couldn't save log: %v", err)
+		// Do not strand completed moves without durable recovery history.
+		entry := &o.logEntries[len(o.logEntries)-1]
+		for i := len(entry.Files) - 1; i >= 0; i-- {
+			file := entry.Files[i]
+			from, to := filepath.Join(targetPath, file.To), filepath.Join(sourcePath, file.From)
+			if rollbackErr := moveNoReplace(from, to); rollbackErr != nil {
+				return errors.Join(
+					err,
+					fmt.Errorf("rollback %s to %s failed: %w", from, to, rollbackErr),
+				)
+			}
+			entry.Files = entry.Files[:i]
+		}
+		o.logEntries = o.logEntries[:len(o.logEntries)-1]
+		return fmt.Errorf("saving organization log failed; moves rolled back: %w", err)
 	}
+	return nil
 }
 
 // readMetadataFromJSON reads and processes metadata from a JSON file,
@@ -949,67 +1013,21 @@ func (o *Organizer) debugLog(format string, args ...interface{}) {
 // moveFile moves a file from source to target, handling cross-device moves
 // by falling back to copy-and-delete when necessary.
 func (o *Organizer) moveFile(source, target string) error {
-	// Check if source and target are the same
-	if filepath.Clean(source) == filepath.Clean(target) {
+	if o.config.DryRun {
 		return nil
 	}
-
-	o.debugLog("moveFile: source=%s, target=%s", source, target)
-
-	// Create target directory if it doesn't exist
-	targetDir := filepath.Dir(target)
-	if err := o.fileOps.CreateDirIfNotExists(targetDir); err != nil {
-		return fmt.Errorf("error creating target directory: %w", err)
+	if err := o.fileOps.CreateDirIfNotExists(filepath.Dir(target)); err != nil {
+		return err
 	}
-
-	// Try to use os.Rename first (most efficient)
-	err := os.Rename(source, target)
-	if err != nil {
-		// If rename fails (e.g., cross-device link), fall back to copy and delete
-		o.debugLog("Rename failed, falling back to copy and delete: %v", err)
-		return o.copyAndDeleteFile(source, target, targetDir)
-	}
-
-	o.debugLog("Successfully renamed file from %s to %s", source, target)
-	return nil
+	return moveNoReplace(source, target)
 }
 
 // copyAndDeleteFile performs a copy-and-delete operation when os.Rename fails.
 func (o *Organizer) copyAndDeleteFile(source, target, targetDir string) error {
-	sourceFile, err := os.Open(source)
-	if err != nil {
-		return fmt.Errorf("error opening source file: %w", err)
+	if o.config.DryRun {
+		return nil
 	}
-	defer sourceFile.Close()
-
-	// Create target file
-	targetFile, err := os.Create(target)
-	if err != nil {
-		return fmt.Errorf("error creating target file: %w", err)
-	}
-	defer targetFile.Close()
-
-	// Copy the contents
-	data, err := io.ReadAll(sourceFile)
-	if err != nil {
-		return fmt.Errorf("error reading source file: %w", err)
-	}
-	o.debugLog("Read %d bytes from source file %s", len(data), source)
-
-	n, err := targetFile.Write(data)
-	if err != nil {
-		return fmt.Errorf("error writing to target file: %w", err)
-	}
-	o.debugLog("Successfully wrote %d bytes to target file %s", n, target)
-
-	// Remove source file
-	if err := os.Remove(source); err != nil {
-		return fmt.Errorf("error removing source file: %w", err)
-	}
-	o.debugLog("Successfully removed source file %s", source)
-
-	// Sync the target directory to ensure all changes are written to disk
-	return o.syncTargetDirectory(targetDir)
+	return copyNoReplace(source, target)
 }
 
 // syncTargetDirectory ensures that directory changes are written to disk.
@@ -1042,23 +1060,44 @@ func (o *Organizer) moveFiles(
 	if err != nil {
 		return nil, fmt.Errorf("error reading source directory: %w", err)
 	}
-
-	// Create target directory if it doesn't exist
-	if err := o.fileOps.CreateDirIfNotExists(targetPath); err != nil {
-		return nil, fmt.Errorf("error creating target directory: %w", err)
+	if o.inPlaceTargets != nil && sourcePath == o.config.BaseDir {
+		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return entry.Name() == LogFileName || entry.Name() == ".abook-rename.log"
+		})
 	}
 
-	o.summary.Moves = append(o.summary.Moves, MoveSummary{
-		From: sourcePath,
-		To:   targetPath,
-	})
-
-	// Get metadata if not provided
+	// Validate the whole book before moving metadata or any audio.
 	if dirMetadata == nil {
 		dirMetadata = o.getDirectoryMetadata(sourcePath)
 	}
-
-	return o.processDirectoryFiles(entries, sourcePath, targetPath, dirMetadata)
+	planned := make(map[string]bool)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		target := filepath.Join(
+			targetPath,
+			o.calculateFileTargetName(sourcePath, entry.Name(), dirMetadata),
+		)
+		if err := o.validateDestination(target); err != nil {
+			return nil, err
+		}
+		if err := requireUnoccupied(target); err != nil {
+			return nil, err
+		}
+		if planned[target] {
+			return nil, fmt.Errorf("duplicate destination: %s", target)
+		}
+		planned[target] = true
+	}
+	if err := o.fileOps.CreateDirIfNotExists(targetPath); err != nil {
+		return nil, err
+	}
+	files, err := o.processDirectoryFiles(entries, sourcePath, targetPath, dirMetadata)
+	if len(files) > 0 {
+		o.summary.Moves = append(o.summary.Moves, MoveSummary{From: sourcePath, To: targetPath})
+	}
+	return files, err
 }
 
 // getDirectoryMetadata attempts to load metadata from a metadata.json file in the directory.
@@ -1090,7 +1129,6 @@ func (o *Organizer) processDirectoryFiles(
 		sourceName := filepath.Join(sourcePath, entry.Name())
 		targetName := o.calculateFileTargetName(sourcePath, entry.Name(), dirMetadata)
 		targetFullPath := filepath.Join(targetPath, targetName)
-		fileNames = append(fileNames, FilePair{From: entry.Name(), To: targetName})
 
 		if o.config.Verbose || o.config.DryRun {
 			message := o.formatFileMove(sourceName, targetFullPath, o.config.DryRun)
@@ -1099,9 +1137,10 @@ func (o *Organizer) processDirectoryFiles(
 
 		if !o.config.DryRun {
 			if err := o.moveFile(sourceName, targetFullPath); err != nil {
-				PrintRed("❌ Error moving %s: %v", sourceName, err)
+				return fileNames, fmt.Errorf("moving %s: %w", sourceName, err)
 			}
 		}
+		fileNames = append(fileNames, FilePair{From: entry.Name(), To: targetName})
 	}
 
 	return fileNames, nil
