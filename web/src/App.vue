@@ -326,6 +326,7 @@
                 <span class="legend-token other">Other</span>
               </div>
               <label class="check-row"><input v-model="removeEmpty" type="checkbox" /> Remove empty source folders after run</label>
+              <label class="check-row"><input v-model="skipDestinationHasFiles" type="checkbox" /> Skip if destination folder contains files</label>
             </div>
 
           <div v-if="showABSSetup" class="panel-section">
@@ -1058,6 +1059,7 @@ const scanModeUserSelected = ref(false)
 const layout = ref('author-series-title')
 const layoutTemplate = ref('')
 const removeEmpty = ref(false)
+const skipDestinationHasFiles = ref(false)
 const renameTemplate = ref('{author} - {series} {series_number} - {title}')
 const renameRecursive = ref(true)
 const preservePath = ref(true)
@@ -2322,7 +2324,7 @@ function buildOrganizerConfig(dryRun: boolean, selectedSourcePaths?: string[]): 
     use_embedded_metadata: shouldUseEmbeddedMetadata(),
     flat: scanMode.value === 'embedded-file',
     skip_errors: defaults?.skip_errors ?? false,
-    skip_if_destination_has_files: defaults?.skip_if_destination_has_files ?? false,
+    skip_if_destination_has_files: skipDestinationHasFiles.value,
     layout: selectedLayout,
     layout_template: customLayoutSelected ? layoutTemplate.value.trim() : '',
     author_format: defaults?.author_format || 'first-last',
@@ -2624,6 +2626,7 @@ onMounted(async () => {
     layoutTemplate.value = config.organizer?.layout_template || ''
     layout.value = layoutTemplate.value ? customLayoutValue : config.organizer?.layout || layout.value
     removeEmpty.value = config.organizer?.remove_empty ?? false
+    skipDestinationHasFiles.value = config.organizer?.skip_if_destination_has_files ?? false
     setInitialScanMode(config)
     renameTemplate.value = config.rename?.template || renameTemplate.value
     renameRecursive.value = config.rename?.recursive ?? true
@@ -2670,7 +2673,7 @@ watch(layout, () => {
   }
 })
 
-watch([sourceFolder, outputFolder, scanMode, layout, layoutTemplate, removeEmpty, organizeFieldMapping], () => {
+watch([sourceFolder, outputFolder, scanMode, layout, layoutTemplate, removeEmpty, skipDestinationHasFiles, organizeFieldMapping], () => {
   if (activeWorkflow.value !== 'organize') {
     return
   }
