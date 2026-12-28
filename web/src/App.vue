@@ -2322,6 +2322,7 @@ function buildOrganizerConfig(dryRun: boolean, selectedSourcePaths?: string[]): 
     use_embedded_metadata: shouldUseEmbeddedMetadata(),
     flat: scanMode.value === 'embedded-file',
     skip_errors: defaults?.skip_errors ?? false,
+    skip_if_destination_has_files: defaults?.skip_if_destination_has_files ?? false,
     layout: selectedLayout,
     layout_template: customLayoutSelected ? layoutTemplate.value.trim() : '',
     author_format: defaults?.author_format || 'first-last',

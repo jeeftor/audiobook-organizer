@@ -26,21 +26,22 @@ type InitialConfigDTO struct {
 
 // OrganizerConfigDTO is the JSON-safe organization configuration.
 type OrganizerConfigDTO struct {
-	BaseDir             string          `json:"base_dir"`
-	OutputDir           string          `json:"output_dir"`
-	ReplaceSpace        string          `json:"replace_space"`
-	DryRun              bool            `json:"dry_run"`
-	RemoveEmpty         bool            `json:"remove_empty"`
-	UseEmbeddedMetadata bool            `json:"use_embedded_metadata"`
-	Flat                bool            `json:"flat"`
-	SkipErrors          bool            `json:"skip_errors"`
-	Layout              string          `json:"layout"`
-	LayoutTemplate      string          `json:"layout_template"`
-	AuthorFormat        string          `json:"author_format"`
-	FieldMapping        FieldMappingDTO `json:"field_mapping"`
-	AllowedSourcePaths  []string        `json:"allowed_source_paths,omitempty"`
-	MetadataSource      string          `json:"metadata_source,omitempty"`
-	ABS                 ABSConfigDTO    `json:"abs,omitempty"`
+	BaseDir                 string          `json:"base_dir"`
+	OutputDir               string          `json:"output_dir"`
+	ReplaceSpace            string          `json:"replace_space"`
+	DryRun                  bool            `json:"dry_run"`
+	RemoveEmpty             bool            `json:"remove_empty"`
+	UseEmbeddedMetadata     bool            `json:"use_embedded_metadata"`
+	Flat                    bool            `json:"flat"`
+	SkipErrors              bool            `json:"skip_errors"`
+	SkipDestinationHasFiles bool            `json:"skip_if_destination_has_files"`
+	Layout                  string          `json:"layout"`
+	LayoutTemplate          string          `json:"layout_template"`
+	AuthorFormat            string          `json:"author_format"`
+	FieldMapping            FieldMappingDTO `json:"field_mapping"`
+	AllowedSourcePaths      []string        `json:"allowed_source_paths,omitempty"`
+	MetadataSource          string          `json:"metadata_source,omitempty"`
+	ABS                     ABSConfigDTO    `json:"abs,omitempty"`
 }
 
 // RenameConfigDTO is the JSON-safe rename configuration.
@@ -109,19 +110,20 @@ func (d ABSConfigDTO) Redacted() ABSConfigDTO {
 // ToOrganizerConfig converts DTOs to the organizer core config.
 func (d OrganizerConfigDTO) ToOrganizerConfig() organizer.OrganizerConfig {
 	return organizer.OrganizerConfig{
-		BaseDir:             d.BaseDir,
-		OutputDir:           d.OutputDir,
-		ReplaceSpace:        d.ReplaceSpace,
-		DryRun:              d.DryRun,
-		RemoveEmpty:         d.RemoveEmpty,
-		UseEmbeddedMetadata: d.UseEmbeddedMetadata,
-		Flat:                d.Flat,
-		SkipErrors:          d.SkipErrors,
-		Layout:              d.Layout,
-		LayoutTemplate:      d.LayoutTemplate,
-		AuthorFormat:        d.AuthorFormat,
-		FieldMapping:        d.FieldMapping.ToFieldMapping(),
-		AllowedSourcePaths:  d.AllowedSourcePaths,
+		BaseDir:                 d.BaseDir,
+		OutputDir:               d.OutputDir,
+		ReplaceSpace:            d.ReplaceSpace,
+		DryRun:                  d.DryRun,
+		RemoveEmpty:             d.RemoveEmpty,
+		UseEmbeddedMetadata:     d.UseEmbeddedMetadata,
+		Flat:                    d.Flat,
+		SkipErrors:              d.SkipErrors,
+		SkipDestinationHasFiles: d.SkipDestinationHasFiles,
+		Layout:                  d.Layout,
+		LayoutTemplate:          d.LayoutTemplate,
+		AuthorFormat:            d.AuthorFormat,
+		FieldMapping:            d.FieldMapping.ToFieldMapping(),
+		AllowedSourcePaths:      d.AllowedSourcePaths,
 	}
 }
 

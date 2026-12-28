@@ -26,6 +26,7 @@ export type OrganizerConfig = {
   use_embedded_metadata: boolean
   flat: boolean
   skip_errors: boolean
+  skip_if_destination_has_files: boolean
   layout: string
   layout_template: string
   author_format: string

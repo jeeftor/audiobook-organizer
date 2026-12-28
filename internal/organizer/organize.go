@@ -199,7 +199,7 @@ func (o *Organizer) processTestBook(metadataFile, audioFile, testBookDir string)
 	}
 
 	if o.config.SkipDestinationHasFiles {
-		occupied, err := destinationContainsFiles(targetDir)
+		occupied, err := destinationContainsFiles(filepath.Dir(targetDir))
 		if err != nil {
 			return err
 		}
@@ -472,7 +472,7 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 		}
 	}
 	if o.config.SkipDestinationHasFiles {
-		occupied, err := destinationContainsFiles(targetPath)
+		occupied, err := destinationContainsFiles(filepath.Dir(targetPath))
 		if err != nil {
 			return err
 		}
@@ -675,7 +675,7 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 	}
 
 	if o.config.SkipDestinationHasFiles {
-		occupied, err := destinationContainsFiles(targetDir)
+		occupied, err := destinationContainsFiles(filepath.Dir(targetDir))
 		if err != nil {
 			return err
 		}

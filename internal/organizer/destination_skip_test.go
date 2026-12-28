@@ -86,8 +86,8 @@ func TestDestinationContainsFiles(t *testing.T) {
 }
 
 // TestOrganizeAudiobookSkipsOccupiedDestination verifies that organizing a
-// book directory is skipped when the target folder already contains files,
-// and proceeds when the target folder only contains subfolders.
+// book directory is skipped when the parent of the target already contains a
+// direct file, and proceeds when the parent only contains subfolders.
 func TestOrganizeAudiobookSkipsOccupiedDestination(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "organize-skip-directory")
 	if err != nil {
@@ -95,13 +95,13 @@ func TestOrganizeAudiobookSkipsOccupiedDestination(t *testing.T) {
 	}
 	defer os.RemoveAll(tempDir)
 
-	makeSource := func(t *testing.T, name, title string) string {
+	makeSource := func(t *testing.T, name, title, author string) string {
 		t.Helper()
 		sourceDir := filepath.Join(tempDir, name)
 		if err := os.MkdirAll(sourceDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(sourceDir, MetadataFileName), []byte(fmt.Sprintf(`{"title": %q, "authors": ["Test Author"]}`, title)), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(sourceDir, MetadataFileName), []byte(fmt.Sprintf(`{"title": %q, "authors": [%q]}`, title, author)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(sourceDir, "book.m4b"), []byte("fake audio"), 0o644); err != nil {
@@ -112,41 +112,38 @@ func TestOrganizeAudiobookSkipsOccupiedDestination(t *testing.T) {
 
 	outputDir := filepath.Join(tempDir, "output")
 
-	// Target directory already contains a file: the move must be skipped.
-	occupiedTarget := filepath.Join(outputDir, "Test Author", "Test Book")
-	if err := os.MkdirAll(occupiedTarget, 0o755); err != nil {
+	// Skip: the parent of the target already contains a direct file.
+	skipParent := filepath.Join(outputDir, "Skip Author")
+	if err := os.MkdirAll(skipParent, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(occupiedTarget, "existing.m4b"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(skipParent, "existing.m4b"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	sourceDir := makeSource(t, "source", "Test Book")
+	sourceDir := makeSource(t, "source", "Test Book", "Skip Author")
 	org := newSkipTestOrganizer(t, tempDir, outputDir, true)
 	if err := org.OrganizeAudiobook(sourceDir, NewJSONMetadataProvider(filepath.Join(sourceDir, MetadataFileName))); err != nil {
 		t.Fatalf("OrganizeAudiobook() error = %v", err)
 	}
 
 	if _, err := os.Stat(filepath.Join(sourceDir, "book.m4b")); err != nil {
-		t.Errorf("book.m4b was moved although the destination was occupied: %v", err)
-	}
-	entries, err := os.ReadDir(occupiedTarget)
-	if err != nil || len(entries) != 1 || entries[0].Name() != "existing.m4b" {
-		t.Errorf("occupied destination was modified, entries = %v", entries)
+		t.Errorf("book.m4b was moved although the parent destination contained a file: %v", err)
 	}
 
-	// Target directory containing only subdirectories is still eligible.
-	freeTarget := filepath.Join(outputDir, "Test Author", "Other Book")
-	if err := os.MkdirAll(filepath.Join(freeTarget, "sub"), 0o755); err != nil {
+	// Proceed: the parent of the target contains only subdirectories.
+	proceedParent := filepath.Join(outputDir, "Proceed Author")
+	if err := os.MkdirAll(filepath.Join(proceedParent, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	sourceDir2 := makeSource(t, "source2", "Other Book")
+	sourceDir2 := makeSource(t, "source2", "Other Book", "Proceed Author")
 	org2 := newSkipTestOrganizer(t, tempDir, outputDir, true)
 	if err := org2.OrganizeAudiobook(sourceDir2, NewJSONMetadataProvider(filepath.Join(sourceDir2, MetadataFileName))); err != nil {
 		t.Fatalf("OrganizeAudiobook() error = %v", err)
 	}
 
+	freeTarget := filepath.Join(proceedParent, "Other Book")
 	if _, err := os.Stat(filepath.Join(freeTarget, "book.m4b")); err != nil {
 		t.Errorf("book.m4b was not moved into the subdirectory-only destination: %v", err)
 	}
@@ -156,8 +153,8 @@ func TestOrganizeAudiobookSkipsOccupiedDestination(t *testing.T) {
 }
 
 // TestOrganizeProceedsIntoSubdirectoryOnlyDestination verifies the opposite
-// of the skip rule: a destination containing only subfolders (no direct
-// files) is still eligible, so the move proceeds into it instead of being skipped.
+// of the skip rule: a destination whose parent contains only subfolders (no
+// direct files) is still eligible, so the move proceeds into it instead of being skipped.
 func TestOrganizeProceedsIntoSubdirectoryOnlyDestination(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "organize-proceed-subdirs")
 	if err != nil {
@@ -167,7 +164,7 @@ func TestOrganizeProceedsIntoSubdirectoryOnlyDestination(t *testing.T) {
 
 	outputDir := filepath.Join(tempDir, "output")
 
-	// Destination with only subdirectories (no direct files): eligible.
+	// Parent with only subdirectories (no direct files): eligible.
 	freeTarget := filepath.Join(outputDir, "Test Author", "Subs Only")
 	if err := os.MkdirAll(filepath.Join(freeTarget, "nested"), 0o755); err != nil {
 		t.Fatal(err)
@@ -209,11 +206,12 @@ func TestOrganizeSingleFileSkipsOccupiedDirectory(t *testing.T) {
 
 	outputDir := filepath.Join(tempDir, "output")
 
-	occupiedDir := filepath.Join(outputDir, "Test Author", "Test Book")
-	if err := os.MkdirAll(occupiedDir, 0o755); err != nil {
+	// Skip: the parent of the target already contains a direct file.
+	skipParent := filepath.Join(outputDir, "Test Author")
+	if err := os.MkdirAll(skipParent, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(occupiedDir, "other.m4b"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(skipParent, "existing.m4b"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -229,10 +227,10 @@ func TestOrganizeSingleFileSkipsOccupiedDirectory(t *testing.T) {
 	}
 
 	if _, err := os.Stat(sourceFile); err != nil {
-		t.Errorf("book.m4b was moved although the destination directory was occupied: %v", err)
+		t.Errorf("book.m4b was moved although the parent destination contained a file: %v", err)
 	}
 
-	// Without the flag, the same move proceeds into the occupied directory.
+	// Without the flag, the same move proceeds into the destination directory.
 	sourceFile2 := filepath.Join(tempDir, "book2.m4b")
 	if err := os.WriteFile(sourceFile2, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -241,7 +239,7 @@ func TestOrganizeSingleFileSkipsOccupiedDirectory(t *testing.T) {
 	if err := org2.OrganizePathWithMetadata(sourceFile2, metadata); err != nil {
 		t.Fatalf("OrganizePathWithMetadata() error = %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(occupiedDir, "book2.m4b")); err != nil {
+	if _, err := os.Stat(filepath.Join(skipParent, "Test Book", "book2.m4b")); err != nil {
 		t.Errorf("book2.m4b was not moved without --skip-if-destination-has-files: %v", err)
 	}
 	if _, err := os.Stat(sourceFile2); err == nil {

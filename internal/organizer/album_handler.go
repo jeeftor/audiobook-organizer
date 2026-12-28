@@ -238,7 +238,7 @@ func (o *Organizer) organizeAlbumGroup(albumGroup *AlbumGroup) error {
 	}
 
 	if o.config.SkipDestinationHasFiles {
-		occupied, err := destinationContainsFiles(targetDir)
+		occupied, err := destinationContainsFiles(filepath.Dir(targetDir))
 		if err != nil {
 			return err
 		}

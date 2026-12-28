@@ -524,6 +524,10 @@ func organizerConfigFromABSCommand(cmd *cobra.Command) (organizer.OrganizerConfi
 	if err != nil {
 		return organizer.OrganizerConfig{}, err
 	}
+	skipDestinationHasFilesValue, err := boolFlagOrViper(cmd, "skip-if-destination-has-files")
+	if err != nil {
+		return organizer.OrganizerConfig{}, err
+	}
 	layoutValue, err := stringFlagOrViper(cmd, "layout")
 	if err != nil {
 		return organizer.OrganizerConfig{}, err
@@ -550,19 +554,20 @@ func organizerConfigFromABSCommand(cmd *cobra.Command) (organizer.OrganizerConfi
 	}
 
 	return organizer.OrganizerConfig{
-		BaseDir:             inputDir,
-		OutputDir:           outputDir,
-		ReplaceSpace:        replaceSpaceValue,
-		Verbose:             verboseValue,
-		DryRun:              dryRunValue,
-		Undo:                undoValue,
-		Prompt:              promptValue,
-		RemoveEmpty:         removeEmptyValue,
-		UseEmbeddedMetadata: useEmbeddedValue,
-		Flat:                flatValue,
-		SkipErrors:          skipErrorsValue,
-		Layout:              layoutValue,
-		LayoutTemplate:      layoutTemplateValue,
+		BaseDir:                 inputDir,
+		OutputDir:               outputDir,
+		ReplaceSpace:            replaceSpaceValue,
+		Verbose:                 verboseValue,
+		DryRun:                  dryRunValue,
+		Undo:                    undoValue,
+		Prompt:                  promptValue,
+		RemoveEmpty:             removeEmptyValue,
+		UseEmbeddedMetadata:     useEmbeddedValue,
+		Flat:                    flatValue,
+		SkipErrors:              skipErrorsValue,
+		SkipDestinationHasFiles: skipDestinationHasFilesValue,
+		Layout:                  layoutValue,
+		LayoutTemplate:          layoutTemplateValue,
 		FieldMapping: organizer.FieldMapping{
 			TitleField:   titleFieldValue,
 			SeriesField:  seriesFieldValue,
