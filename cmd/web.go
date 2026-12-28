@@ -40,6 +40,8 @@ func addWebFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("no-open", false, "Do not open the web UI in the default browser")
 	cmd.Flags().
 		Bool("no-token", false, "Disable session token authentication (use when a trusted reverse proxy handles access control)")
+	cmd.Flags().
+		StringSlice("browse-root", nil, "Server directory root available to the web UI (repeatable)")
 }
 
 func runWeb(cmd *cobra.Command, args []string) error {
@@ -47,6 +49,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	port, _ := cmd.Flags().GetInt("port")
 	openBrowser, _ := cmd.Flags().GetBool("open")
 	noOpen, _ := cmd.Flags().GetBool("no-open")
+	browseRoots, _ := cmd.Flags().GetStringSlice("browse-root")
 	if noOpen {
 		openBrowser = false
 	}
@@ -62,7 +65,9 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	service := app.NewService(initialWebConfig(viper.GetViper(), host, port, openBrowser))
+	webConfig := initialWebConfig(viper.GetViper(), host, port, openBrowser)
+	webConfig.BrowseRoots = browseRoots
+	service := app.NewService(webConfig)
 	webServer, err := server.New(server.Config{Token: token}, service)
 	if err != nil {
 		return err

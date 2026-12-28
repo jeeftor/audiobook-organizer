@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Server folder browser (#205)**: Docker and remote web UI deployments can expose explicitly configured `--browse-root` directories for source and output selection without exposing the rest of the container filesystem.
+
 ### Fixed
 
 - **In-place organization (#211)**: Using the same source and output directory now previews and organizes the books in that library.

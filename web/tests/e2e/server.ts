@@ -16,13 +16,17 @@ const serverURLPattern = /^(http:\/\/127\.0\.0\.1:\d+\/(?:\?token=[a-f0-9]+)?)\r
 export async function startTestServer({
   noToken = false,
   configPath,
-}: { noToken?: boolean; configPath?: string } = {}): Promise<TestServer> {
+  browseRoots = [],
+}: { noToken?: boolean; configPath?: string; browseRoots?: string[] } = {}): Promise<TestServer> {
   const args = ['run', '.', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open']
   if (noToken) {
     args.push('--no-token')
   }
   if (configPath) {
     args.push('--config', configPath)
+  }
+  for (const root of browseRoots) {
+    args.push('--browse-root', root)
   }
   const child = spawn('go', args, {
     cwd: repoRoot,

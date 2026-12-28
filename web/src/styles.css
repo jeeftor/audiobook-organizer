@@ -157,6 +157,16 @@ button:disabled {
   padding: 24px;
 }
 
+.server-folder-dialog {
+  width: min(calc(100% - 32px), 720px);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.server-folder-dialog::backdrop {
+  background: rgba(5, 8, 11, 0.76);
+}
+
 .guide-dialog-header {
   display: flex;
   align-items: flex-start;
