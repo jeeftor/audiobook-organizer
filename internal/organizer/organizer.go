@@ -40,14 +40,8 @@ type OrganizerConfig struct {
 	AuthorFormat        string
 	FieldMapping        FieldMapping // Configuration for mapping metadata fields
 	AllowedSourcePaths  []string     // When non-empty, only process book dirs whose path is in this list
-
-	// SkipUnreadableMetadata lets flat scans warn and continue after metadata errors.
-	SkipUnreadableMetadata bool
-
-	// SkipDestinationHasFiles skips moving a book into a target folder that
-	// already contains files instead of moving into it. Folders that contain
-	// only subfolders are still eligible destinations.
-	SkipDestinationHasFiles bool
+	SkipUnreadableMetadata  bool     // SkipUnreadableMetadata lets flat scans warn and continue after metadata errors.
+	SkipDestinationHasFiles bool     // Skips moving into a target folder that contains files
 }
 
 // Validate checks if the configuration is valid and returns helpful error messages
