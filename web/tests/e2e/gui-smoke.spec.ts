@@ -330,8 +330,15 @@ test('lets you select every configured server browse root', async ({ page }) => 
     await sourceDialog.getByRole('button', { name: 'Choose this folder' }).click()
     await expect(page.getByRole('textbox', { name: 'Source folder' })).toHaveValue(resolvedSource)
 
-    await page.getByRole('button', { name: 'Choose output folder' }).click()
+    const outputButton = page.getByRole('button', { name: 'Choose output folder' })
+    await outputButton.click()
     const dialog = page.getByRole('dialog', { name: 'Choose Output folder' })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(outputButton).toBeFocused()
+
+    await outputButton.click()
     await dialog.getByRole('button', { name: secondRoot }).click()
     await dialog.getByRole('button', { name: 'Choose this folder' }).click()
     await expect(page.getByRole('textbox', { name: 'Output folder' })).toHaveValue(resolvedSecondRoot)

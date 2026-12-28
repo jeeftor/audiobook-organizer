@@ -116,8 +116,15 @@
       </div>
     </section>
 
-    <section v-if="browseDialogField" class="guide-backdrop" role="presentation" @click.self="closeServerPathPicker">
-      <div class="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="server-folder-title">
+    <dialog
+      ref="browseDialog"
+      class="guide-dialog server-folder-dialog"
+      aria-labelledby="server-folder-title"
+      @click.self="closeServerPathPicker"
+      @keydown.esc.prevent="closeServerPathPicker"
+      @cancel.prevent="closeServerPathPicker"
+    >
+      <template v-if="browseDialogField">
         <div class="guide-dialog-header">
           <div><span class="eyebrow">Server folders</span><h2 id="server-folder-title">Choose {{ pathLabel(browseDialogField) }}</h2></div>
           <button class="icon-button" type="button" aria-label="Close server folder picker" @click="closeServerPathPicker">×</button>
@@ -127,13 +134,13 @@
           <button v-for="root in browseRoots" :key="root" class="secondary-action compact-action" type="button" @click="loadServerDirectory(root)">{{ root }}</button>
         </div>
         <p v-if="browseDirectory"><code>{{ browseDirectory.path }}</code></p>
-        <div v-if="!browseError" class="guide-choice-grid" role="list">
+        <div v-if="!browseError" class="guide-choice-grid">
           <button v-if="browseDirectory?.parent" class="guide-choice" type="button" @click="loadServerDirectory(browseDirectory.parent)">..</button>
           <button v-for="directory in browseDirectory?.directories" :key="directory.path" class="guide-choice" type="button" @click="loadServerDirectory(directory.path)"><FolderOpen :size="22" /><strong>{{ directory.name }}</strong></button>
         </div>
         <div class="guide-actions"><button class="secondary-action" type="button" :disabled="!browseDirectory" @click="selectServerDirectory">Choose this folder</button></div>
-      </div>
-    </section>
+      </template>
+    </dialog>
 
     <section class="workflow-switcher" aria-label="Workflow">
       <button
@@ -892,7 +899,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import {
   AlertTriangle,
   AudioLines,
@@ -1074,6 +1081,7 @@ const browseRoots = ref<string[]>([])
 const browseDialogField = ref<PathFieldId | null>(null)
 const browseDirectory = ref<DirectoryBrowseResponse | null>(null)
 const browseError = ref('')
+const browseDialog = ref<HTMLDialogElement | null>(null)
 let browseRequest = 0
 const sourcePathMessage = ref('')
 const outputPathMessage = ref('')
@@ -1821,10 +1829,12 @@ function addActionError(label: string, detail: string, requestStarted: boolean) 
   addEvent({ time: now(), level: 'warn', event: `Local validation failed: ${label}`, detail })
 }
 
-function openPathPicker(field: PathFieldId) {
+async function openPathPicker(field: PathFieldId) {
   clearPathMessage(field)
   if (browseRoots.value.length > 0) {
     browseDialogField.value = field
+    await nextTick()
+    browseDialog.value?.showModal()
     void loadServerDirectory(browseRoots.value[0])
     return
   }
@@ -1862,8 +1872,10 @@ function selectServerDirectory() {
 
 function closeServerPathPicker() {
   browseRequest++
+  browseDialog.value?.close()
   browseDialogField.value = null
   browseDirectory.value = null
+  browseError.value = ''
 }
 
 function handlePathPickerChange(field: PathFieldId, event: Event) {
