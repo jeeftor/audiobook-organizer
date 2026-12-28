@@ -7,9 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.15.0] — 2026-12-28
+
 ### Added
 
 - **Server folder browser (#205)**: Docker and remote web UI deployments can expose explicitly configured `--browse-root` directories for source and output selection without exposing the rest of the container filesystem.
+
+### Fixed
+
+- **Build timestamp**: The version command displays the date embedded by release builds.
+- **Build dependencies**: Updated Vite, Vue, Astro, and Starlight. Release and CI frontend builds install from the lockfile. Docker builds use the supported Go 1.27 toolchain.
+
+## [v0.14.3] — 2026-12-27
 
 ### Fixed
 

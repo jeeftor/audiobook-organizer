@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,30 +25,14 @@ var shortOutput bool
 
 // GetFormattedBuildTime returns the build time in a readable format
 func GetFormattedBuildTime() string {
-	if buildTime == "unknown" {
-		return buildTime
-	}
-
-	// First try to parse as Unix timestamp
-	if unixTime, err := parseInt64(buildTime); err == nil {
-		t := time.Unix(unixTime, 0)
-		return t.Format("2006-01-02 15:04:05 MST")
-	}
-
-	// Then try to parse as RFC3339 format
+	const layout = "2006-01-02 15:04:05 MST"
 	if t, err := time.Parse(time.RFC3339, buildTime); err == nil {
-		return t.Format("2006-01-02 15:04:05 MST")
+		return t.Format(layout)
 	}
-
-	// Return original if parsing fails
+	if unixTime, err := strconv.ParseInt(buildTime, 10, 64); err == nil {
+		return time.Unix(unixTime, 0).Format(layout)
+	}
 	return buildTime
-}
-
-// Helper function to parse string to int64
-func parseInt64(s string) (int64, error) {
-	var i int64
-	_, err := fmt.Sscanf(s, "%d", &i)
-	return i, err
 }
 
 // GetDisplayVersion returns a formatted version string
