@@ -40,6 +40,18 @@ test('#187: explains how to recover when the browser opens without the web sessi
   ).toBeVisible()
 })
 
+test('#187: restores the authenticated session after a browser reload', async ({ page }) => {
+  await page.clock.install()
+  await page.goto(server.url)
+  await expect(page.getByText(/config ready/)).toBeVisible()
+
+  await page.clock.fastForward('05:01')
+  await page.reload()
+
+  await expect(page.getByText(/config ready/)).toBeVisible()
+  await expect(page.getByText(/missing its token/)).toHaveCount(0)
+})
+
 test('#221: initializes the embedded Web UI with session authentication disabled', async ({ page }) => {
   const noTokenServer = await startTestServer({ noToken: true })
   try {

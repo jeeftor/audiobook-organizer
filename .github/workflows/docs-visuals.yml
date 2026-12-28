@@ -93,11 +93,11 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: web
-        run: npm install --no-audit --fund=false
+        run: npm ci --ignore-scripts --no-audit --fund=false
 
       - name: Install Playwright Chromium
         working-directory: web
-        run: npx playwright install --with-deps chromium
+        run: ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Generate docs visuals
         run: make docs-visuals

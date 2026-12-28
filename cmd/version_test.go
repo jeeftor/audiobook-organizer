@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -30,6 +31,21 @@ func TestGetFormattedBuildTime(t *testing.T) {
 			buildTime: "invalid-time",
 			wantMatch: "invalid-time",
 		},
+		{
+			name:      "Makefile Unix timestamp",
+			buildTime: "1640995200",
+			wantMatch: time.Unix(1640995200, 0).Format("2006-01-02 15:04:05 MST"),
+		},
+		{
+			name:      "GoReleaser timestamp",
+			buildTime: "2026-12-27T19:02:07Z",
+			wantMatch: "2026-12-27 19:02:07 UTC",
+		},
+		{
+			name:      "invalid timestamp with numeric prefix",
+			buildTime: "2026-invalid",
+			wantMatch: "2026-invalid",
+		},
 	}
 
 	for _, tt := range tests {
@@ -39,61 +55,6 @@ func TestGetFormattedBuildTime(t *testing.T) {
 
 			if !strings.Contains(result, tt.wantMatch) {
 				t.Errorf("GetFormattedBuildTime() = %q, want to contain %q", result, tt.wantMatch)
-			}
-		})
-	}
-}
-
-func TestParseInt64(t *testing.T) {
-	tests := []struct {
-		name    string
-		input   string
-		want    int64
-		wantErr bool
-	}{
-		{
-			name:    "valid integer",
-			input:   "1640995200",
-			want:    1640995200,
-			wantErr: false,
-		},
-		{
-			name:    "zero",
-			input:   "0",
-			want:    0,
-			wantErr: false,
-		},
-		{
-			name:    "negative integer",
-			input:   "-123",
-			want:    -123,
-			wantErr: false,
-		},
-		{
-			name:    "invalid string",
-			input:   "not-a-number",
-			want:    0,
-			wantErr: true,
-		},
-		{
-			name:    "empty string",
-			input:   "",
-			want:    0,
-			wantErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseInt64(tt.input)
-
-			if (err != nil) != tt.wantErr {
-				t.Errorf("parseInt64() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-
-			if got != tt.want {
-				t.Errorf("parseInt64() = %v, want %v", got, tt.want)
 			}
 		})
 	}

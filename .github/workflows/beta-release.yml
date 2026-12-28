@@ -35,12 +35,12 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Build web frontend
         working-directory: web
         run: |
-          npm install
+          npm ci --ignore-scripts
           npm run build
 
       - name: Build with goreleaser (single platform, snapshot)
