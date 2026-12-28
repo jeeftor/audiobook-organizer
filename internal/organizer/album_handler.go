@@ -243,7 +243,7 @@ func (o *Organizer) organizeAlbumGroup(albumGroup *AlbumGroup) error {
 			return err
 		}
 		if occupied {
-			PrintYellow("⏩ Skipping album %s: destination %s already contains files", albumGroup.Metadata.Title, targetDir)
+			PrintYellow("⏩ Skipping album %s: destination folder contains files", albumGroup.Metadata.Title)
 			return nil
 		}
 	}

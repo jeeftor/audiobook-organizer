@@ -204,7 +204,7 @@ func (o *Organizer) processTestBook(metadataFile, audioFile, testBookDir string)
 			return err
 		}
 		if occupied {
-			PrintYellow("⏩ Skipping test book %s: destination %s already contains files", metadata.Title, targetDir)
+			PrintYellow("⏩ Skipping test book %s: destination folder contains files", metadata.Title)
 			return nil
 		}
 	}
@@ -477,7 +477,7 @@ func (o *Organizer) executeMove(sourcePath, targetPath string, metadata *Metadat
 			return err
 		}
 		if occupied {
-			PrintYellow("⏩ Skipping %s: destination %s already contains files", metadata.Title, targetPath)
+			PrintYellow("⏩ Skipping %s: destination folder contains files", metadata.Title)
 			return nil
 		}
 	}
@@ -680,7 +680,7 @@ func (o *Organizer) executeSingleFileMove(filePath, targetPath string, metadata 
 			return err
 		}
 		if occupied {
-			PrintYellow("⏩ Skipping %s: destination %s already contains files", metadata.Title, targetDir)
+			PrintYellow("⏩ Skipping %s: destination folder contains files", metadata.Title)
 			return nil
 		}
 	}
